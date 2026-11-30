@@ -3,8 +3,9 @@
 Client-side utilities that talk to a running maxibitx over the network -
 none of these run on the Pi as part of maxibitx itself, and none require
 changes to build/run maxibitx (beyond whatever server-side support they
-depend on, noted per tool below) - plus one developer check, and a
-reader for the raw-capture dump.
+depend on, noted per tool below) - plus one developer check, a reader
+for the raw-capture dump, and two scripts that start maxibitx and the
+panel from the Pi's desktop.
 
 ## `capture_check.py`
 
@@ -68,6 +69,31 @@ python3 tools/cw_shape.py --host sbitx.local --plot sig.png
 python3 tools/cw_shape.py --host sbitx.local --offset 420 --save sig.npy
 python3 tools/cw_shape.py --simulate dl1ycf --snr 30 --neighbour 1200
 ```
+
+## `install_desktop_icon.sh` and `start_maxibitx.sh`
+
+Starting maxibitx and the control panel from the Pi's desktop with one
+icon. `bash tools/install_desktop_icon.sh` puts a maxibitx icon on the
+desktop and in the applications menu (`--autostart` also starts it with
+the desktop; `--remove` takes them away). The icon runs
+`start_maxibitx.sh`, which:
+
+- opens a terminal window titled maxibitx running `./maxibitx` from the
+  repository, so its console stays in view;
+- waits until maxibitx listens on rigctld's TCP 4532 (up to 30 s), then
+  starts `rigctl_panel.py --fullscreen --host 127.0.0.1`;
+- if maxibitx stops before that, doesn't start the panel and keeps the
+  window open, ending `maxibitx stopped (exit status N) - press Enter`;
+- with maxibitx already running, starts only the panel (if it isn't
+  running either), so the icon also brings the panel back after Close
+  panel.
+
+Closing the terminal window stops maxibitx cleanly (SIGHUP, taken like
+Ctrl-C); the panel's Stop radio stops both and closes the window. Both
+scripts run through `bash`, so neither needs its executable bit. Needs
+`lxterminal` (Raspberry Pi OS's terminal) or another
+`x-terminal-emulator`, and `ss` and `pgrep`, which Raspberry Pi OS has.
+The icon is `data/maxibitx_launcher.png`.
 
 ## `lpf_sweep.py`
 
