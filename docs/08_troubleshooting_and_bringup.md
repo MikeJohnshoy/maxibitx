@@ -7,9 +7,10 @@ in [`00_intro.md`](00_intro.md) §1 and §4; this is what goes wrong.
 
 Hardware bring-up gotchas that don't belong in the design docs proper:
 
-- The si5351's I2C bus number is Linux-assigned (22 on the sBitx via
-  the `i2c-rtc-gpio` overlay, 3 on the zBitx), not a fixed hardware
-  address. If it moves after an OS/kernel update, maxibitx finds the
+- The si5351's I2C bus number is Linux-assigned (on the sBitx, the
+  `i2c-rtc-gpio` overlay's bus: 22 on a jeSDR image, 23 on a fresh
+  Trixie install whose display auto-detection adds a bus first; 3 on
+  the zBitx), not a fixed hardware address. If it moves after an OS/kernel update, maxibitx finds the
   si5351 on its new bus and says so at start-up; `i2c_bus = N` in
   `hw_settings.ini` makes that the bus tried first. If no bus answers
   (`init: no si5351 answers at 0x60 on any I2C bus`), the overlay isn't
