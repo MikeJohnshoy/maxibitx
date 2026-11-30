@@ -392,19 +392,53 @@ Windows, install Python from python.org (it includes tkinter), then
 **Start them in either order.** The panel tries to connect every 5 s
 until it succeeds, and reconnects by itself when maxibitx restarts.
 
-### Starting at boot
+### Starting from the desktop
 
-**[TO BE COMPLETED - placeholder for later:**
+One icon starts both: maxibitx in a terminal window, then the panel
+full screen. Install it once, as the user who operates the radio:
 
-- **A systemd unit for maxibitx**, so it starts with the Pi, from the
-  repository folder, and restarts if it stops; how to see its console
-  output then (`journalctl`).
-- **A desktop autostart entry for the panel** on the Pi's screen, full
-  screen.
-- **How to turn both off again**, for when you want to run maxibitx by
-  hand.
+```
+cd ~/maxibitx
+bash tools/install_desktop_icon.sh
+```
 
-**To be written and tested before this section is filled in.]**
+That puts a **maxibitx** icon on the desktop and in the applications
+menu. Double-click it (or choose it from the menu), and:
+
+1. A terminal window titled **maxibitx** opens and starts maxibitx; its
+   console is the same as when you start it by hand.
+2. Once maxibitx is ready (a few seconds), the panel opens full screen.
+3. If maxibitx stops before it is ready, the panel isn't started and the
+   terminal window stays open, so you can read why. Press Enter to close
+   it.
+
+When you are done, **Stop radio** in the panel's Settings stops maxibitx,
+closes the panel and its terminal window, and leaves you at the desktop.
+**Close panel** instead leaves the radio running, for WSJT-X or remote
+use; the icon brings the panel back, and closing the terminal window
+stops maxibitx cleanly.
+
+The Pi still boots to the desktop with nothing started.
+
+- **To start it with the desktop as well**,
+  `bash tools/install_desktop_icon.sh --autostart`; running it again
+  without `--autostart` turns that off.
+- **To take the icon away**, `bash tools/install_desktop_icon.sh --remove`.
+- If the repository moves, run the install again: the icon holds its
+  full path.
+
+**[TO BE COMPLETED: check on the Pi - the icon on the desktop and in
+the menu, whether the file manager asks before running it the first
+time, the panel full screen over the terminal window, and that
+`--autostart` works with the desktop on Raspberry Pi OS Trixie.]**
+
+### Starting at boot without the desktop
+
+**[TO BE COMPLETED - placeholder for later:** a systemd service for
+maxibitx, for a radio run headless or only remotely: it starts with the
+Pi, before anyone logs in, from the repository folder, and restarts if
+it fails; its console goes to `journalctl -u maxibitx`. How to turn it
+off again, for running maxibitx by hand or from the icon.**]**
 
 ### Stopping
 
