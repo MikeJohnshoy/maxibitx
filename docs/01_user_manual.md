@@ -89,33 +89,87 @@ within 50 ms; the panel polls several times a second).
 ### Prepare the Pi
 
 maxibitx runs on Raspberry Pi OS. **A Pi already set up for the
-mainstream sBitx software (jeSDR) has everything below except the
-build libraries**, and maxibitx can be installed beside it
-([below](#alongside-jesdr)). On a fresh install, the Pi needs:
+mainstream sBitx software (jeSDR) has the hardware set up already**:
+install the build tools (step 3 below) and go on to
+[Get the code](#get-the-code-and-build-it). maxibitx can be installed
+beside jeSDR ([below](#alongside-jesdr)).
 
-- **The codec's overlay**, so the WM8731 audio codec appears as a sound
-  card: `dtoverlay=audioinjector-wm8731-audio` in
-  `/boot/firmware/config.txt`. Other sound cards (HDMI, the headphone
-  jack) can stay: maxibitx finds the codec by its name,
-  `audioinjectorpi`, whatever number it gets.
-- **The si5351's I2C bus.** On an sBitx that is the `i2c-rtc-gpio`
-  overlay it shares with the clock chip (it shows up as bus 22). On a
-  zBitx it is bus 3.
-- **SPI off on an sBitx.** The volume knob and two of the band filters
-  use SPI0's pins.
-- **The serial console and UART off on a zBitx.** Its receive line
-  shares the UART's pin.
-- **Your user in the `gpio` group** (the default `pi` user already is).
-- **The build tools and libraries:**
+**A fresh install on an sBitx.** Tested with Raspberry Pi OS Trixie
+(64-bit), written with Raspberry Pi Imager, on the sBitx's Pi 4:
 
-  ```
-  sudo apt install git build-essential libasound2-dev libfftw3-dev
-  ```
+1. **`/boot/firmware/config.txt`** (`sudo nano /boot/firmware/config.txt`).
+   Add these lines at the very end, **after the last `[all]`**: lines
+   under `[cm4]`, `[cm5]` or `[pi5]` apply only to those boards.
 
-  Optional, for checking hardware by hand: `i2c-tools gpiod`.
+   ```
+   # --- maxibitx on the sBitx ---
+   dtparam=i2c_arm=on
+   dtparam=i2s=on
+   dtoverlay=audioinjector-wm8731-audio
+   dtoverlay=i2c-rtc-gpio,ds3231,i2c_gpio_sda=13,i2c_gpio_scl=6
+   dtoverlay=dwc2,dr_mode=peripheral
+   ```
 
-**[TO BE COMPLETED: the exact `config.txt` lines for a fresh Raspberry
-Pi OS install on each board, without jeSDR.]**
+   - `i2c_arm`: I2C bus 1, the audio codec's control bus.
+   - `i2s` and `audioinjector-wm8731-audio`: the WM8731 codec as a
+     sound card. Other sound cards (HDMI, the headphone jack) can stay:
+     maxibitx finds the codec by its name, `audioinjectorpi`, whatever
+     number it gets.
+   - `i2c-rtc-gpio` on GPIO 13 and 6: the bus the si5351 shares with the
+     sBitx's DS3231 clock, which Linux then also uses as its clock. The
+     pins matter: the overlay's default pins, 23 and 24, are the
+     sBitx's T/R line and a band filter relay.
+   - `dwc2`: the USB gadget, for single-cable digital operation
+     ([below](#the-usb-gadget-optional)). Leave it out if you don't want
+     that.
+
+   Leave SPI off (`#dtparam=spi=on` stays commented out): the volume
+   knob and two of the band filters use its pins.
+
+2. **Two module files, and `cmdline.txt` for the gadget:**
+
+   ```
+   echo i2c-dev      | sudo tee /etc/modules-load.d/i2c-dev.conf
+   echo libcomposite | sudo tee /etc/modules-load.d/maxibitx-usb-gadget.conf
+   ```
+
+   `i2c-dev` gives maxibitx the `/dev/i2c-*` devices it opens;
+   `libcomposite` is the gadget's. For the gadget, also add
+   ` modules-load=dwc2` to the end of the single line in
+   `/boot/firmware/cmdline.txt`: with a space before it, on the same
+   line.
+
+3. **The build tools and libraries:**
+
+   ```
+   sudo apt install git build-essential libasound2-dev libfftw3-dev i2c-tools
+   ```
+
+4. **Reboot** (`sudo reboot`), then check:
+
+   ```
+   aplay -l           # a card named audioinjectorpi (any card number)
+   i2cdetect -l       # the si5351's bus is the one named i2c-gpio-rtc@0
+   i2cdetect -y 1     # UU at 1a: the codec, claimed by its driver
+   i2cdetect -y 23    # use the i2c-gpio-rtc bus's number: 60 (the si5351),
+                      # UU at 68 (the clock), 57 (the clock module's EEPROM)
+   ls /sys/class/udc/ # one entry, such as fe980000.usb, for the gadget
+   ```
+
+   The si5351's bus number depends on what else the image enables: 23
+   on this install, 22 on a jeSDR image. maxibitx looks for it on every
+   bus and says where it found it; `i2c_bus = 23` near the top of
+   `data/hw_settings.ini` skips the search.
+
+The user Raspberry Pi Imager creates is already in the `gpio` group,
+which maxibitx needs.
+
+**A fresh install on a zBitx** (Pi Zero 2W) needs the same codec
+overlay and `i2c-dev`, the si5351 on I2C bus 3, and the serial console
+and UART off: the zBitx's receive line shares the UART's pin.
+
+**[TO BE COMPLETED: the tested `config.txt` lines for a fresh install
+on the zBitx.]**
 
 ### Alongside jeSDR
 
@@ -201,7 +255,9 @@ uac: cannot create gadget root /sys/kernel/config/usb_gadget/sbitx_iq: No such f
 init: USB gadget unavailable, continuing without it
 ```
 
-To turn it on, three one-time changes, then a reboot:
+A fresh install made as above has it already. On a Pi set up otherwise,
+such as a jeSDR image, turn it on with three one-time changes, then a
+reboot:
 
 1. In `/boot/firmware/config.txt`, add a line:
 
@@ -232,10 +288,10 @@ the sound device `sBitx Audio` opened both ways, and the CAT port. Plug
 a USB cable from the Pi's USB-C port to the computer: it appears as
 "sBitx Audio" and a new serial (COM) port.
 
-- **Power.** Once the USB-C port is a gadget, it no longer powers the
-  Pi; the Pi must be powered some other way.
-  **[TO BE COMPLETED: confirm the sBitx powers its Pi through the GPIO
-  header, so nothing else is needed.]**
+- **Power.** The USB-C port is now the data link to the computer, so
+  the Pi shouldn't depend on it for power. On the sBitx it doesn't: the
+  radio powers its Pi, not through the USB-C port, so nothing else is
+  needed.
 - **The other USB ports** (the Pi 4's USB-A ports) are unaffected and
   stay host ports for a keyboard, mouse or memory stick.
 - **Alongside jeSDR**, the change only affects the USB-C port.
@@ -827,6 +883,12 @@ FT8 and FT4 need the computer's clock within about a second of the real
 time. Keep it synchronised with the network: Windows' own time service
 or a tool such as Meinberg NTP on Windows; on Linux and on the Pi,
 `timedatectl` should report `System clock synchronized: yes`.
+
+The sBitx's own clock (a DS3231, set up in [§2](#prepare-the-pi)) keeps
+the Pi's time across restarts when there is no network, for a
+digital-mode program running on the Pi itself. It drifts a fraction of
+a second a day, so set it from the network now and then: the Pi does
+that by itself whenever it is online.
 
 ---
 
