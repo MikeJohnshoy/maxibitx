@@ -161,6 +161,15 @@ beside jeSDR ([below](#alongside-jesdr)).
    bus and says where it found it; `i2c_bus = 23` near the top of
    `data/hw_settings.ini` skips the search.
 
+5. **Switch the desktop to X11.** `sudo raspi-config` → Advanced
+   Options → Wayland → X11, then reboot; `echo $XDG_SESSION_TYPE` in a
+   terminal on the desktop then says `x11`. Raspberry Pi OS starts with
+   a Wayland desktop, on which the control panel, an X11 program, runs
+   through a translation layer (Xwayland). On the sBitx's Pi 4 that was
+   sluggish, and controls on the panel (WPM, PWR, TUNE) sometimes
+   weren't drawn. Under X11 the panel is smooth and complete, and the
+   display server's share of the CPU fell from 45% to 34%.
+
 The user Raspberry Pi Imager creates is already in the `gpio` group,
 which maxibitx needs.
 
@@ -1254,6 +1263,7 @@ while the tab is open.
 | WSJT-X decodes nothing | Wrong audio device; the radio not in DIGI; the computer's clock | Check the audio settings, DIGI, and the clock ([§7](#your-computers-clock)) |
 | A TCI program can't connect | TCI off, or all its slots taken | Check `tci_port`, and the Status tab's TCI line |
 | The panel doesn't fit the Pi's screen | Liberation Sans Narrow isn't installed | `sudo apt install fonts-liberation` |
+| The panel is sluggish, or some of its controls (WPM, PWR, TUNE) sometimes aren't drawn | The desktop is running Wayland | Switch it to X11 ([§2](#prepare-the-pi), step 5) |
 | A knob doesn't work (sBitx) | SPI is on | Turn SPI off ([`08`](08_troubleshooting_and_bringup.md#the-radio-board-at-startup)) |
 
 For anything not here, [`08_troubleshooting_and_bringup.md`](08_troubleshooting_and_bringup.md)
