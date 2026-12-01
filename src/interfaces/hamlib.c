@@ -390,7 +390,7 @@ static int handle_line(int fd, char *line)
             char buf[32];
             snprintf(buf, sizeof(buf), "%.6f\n", sound_get_tx_power());
             send_line(fd, buf);
-            get_log("rigctl: l RFPOWER -> %.6f of max_power\n", sound_get_tx_power());
+            get_log("rigctl: l RFPOWER -> %.6f of the power limit\n", sound_get_tx_power());
         } else if (strcmp(level_name, "ALC") == 0) {
             // Extension, like MICGAIN: gain reduction in dB rather than
             // Hamlib's 0.0-1.0, because dB is the unit mic gain is set by
@@ -503,7 +503,7 @@ static int handle_line(int fd, char *line)
                    strcmp(level_name, "RFPOWER") == 0) {
             sound_set_tx_power(val); // clamps to [0, 1] itself
             send_rprt(fd, 0);
-            printf("rigctl: L RFPOWER %.6f -> %.6f of max_power\n", val, sound_get_tx_power());
+            printf("rigctl: L RFPOWER %.6f -> %.6f of the power limit\n", val, sound_get_tx_power());
         } else if (sscanf(cmd + 1, "%31s %lf", level_name, &val) == 2 &&
                    strcmp(level_name, "CWPITCH") == 0) {
             // radio_set_cw_pitch(), not rx_audio's own setter: the sidetone
@@ -868,12 +868,12 @@ static int handle_line(int fd, char *line)
                  "board=%s|uptime_s=%ld|codec=%s|xruns_capture=%u|xruns_playback=%u|clips=%u"
                  "|last_clip_hz=%d|tci_tx=%lu|tci_tx_dry=%lu|tci_last_longest_wait_ms=%.0f"
                  "|cal_hz=%ld|codec_rate_hz=%d|xtal_center_hz=%d|bfo_hz=%d"
-                 "|full_scale_w=%g|max_power_w=%g|power_pct=%.0f\n",
+                 "|power_limit_pct=%d|power_pct=%.0f\n",
                  radio_hw_board_name(), (long)(now.tv_sec - started.tv_sec), codec,
                  h.xruns_capture, h.xruns_playback, h.clips, h.last_clip_hz, t.transmissions,
                  t.dry_transmissions, t.transmissions ? t.max_gap_ms : 0.0,
                  (long)si5351_get_calibration(), codec_rate, radio_get_xtal_filter_center(),
-                 bfo_freq, tx_full_scale_power, tx_max_power, sound_get_tx_power() * 100.0);
+                 bfo_freq, tx_power_limit_pct, sound_get_tx_power() * 100.0);
         send_line(fd, out);
         get_log("rigctl: \\radio_status -> sent\n");
         return 0;
