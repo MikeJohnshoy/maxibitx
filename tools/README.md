@@ -232,7 +232,10 @@ is a name and a value: MYCALL and PARK to start with, and up to eight of
 your own (NAME, QTH, RIG...). A macro's `{NAME}` is replaced by that
 field's value, and a macro naming a field with no value isn't sent, so a
 CQ never goes out without your call. Settings, the last host and the
-band memory are kept in `~/.maxibitx_panel.json`.
+band memory are kept in `~/.maxibitx_panel.json`, and so are the keyer
+type and WPM last chosen on the panel: maxibitx starts at straight, 20
+WPM, so the panel sends them again each time it connects, before its
+first poll.
 
 **Status**, the fourth Settings tab, shows what maxibitx reports about
 itself (rigctld `\interfaces` and `\radio_status`), asked again every
