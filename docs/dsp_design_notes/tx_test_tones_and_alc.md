@@ -299,6 +299,17 @@ not to zero.
 
 ## The limiter (step 4)
 
+**December 2026: one number now.** `full_scale_power` and `max_power`
+below were replaced by `power_limit`, a percentage (1-100) of each
+band's calibrated power. Bands can be calibrated to different powers -
+an sBitx makes far more on 40 m than on 10 m - so a single watt figure
+for the whole board described none of them, and the two values only
+ever acted through their ratio. Each `[tx_band]` scale is now its
+band's 100%, with its watts in the file's comments. The old pair is
+still read, as the matching percentage
+([`00_intro.md`](../00_intro.md#setting-power)). What follows is as
+written at the time.
+
 **Two numbers, not one.** The ceiling people mean by "ALC setting" is
 really two separate facts. `full_scale_power` is what a full-scale
 signal produces — a measurement, the thing the `[tx_band]` scales
