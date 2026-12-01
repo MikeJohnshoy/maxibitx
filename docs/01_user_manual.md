@@ -604,9 +604,9 @@ spectrum's options), **Macros**, **Fields** and **Status**, and three
 buttons along the bottom: Close panel, Stop radio and Shut down Pi.
 Each is described in [§10](#the-settings-tabs).
 
-The panel keeps its settings, your macros and fields, the last host
-and each band's last frequency in `.maxibitx_panel.json` in your home
-folder.
+The panel keeps its settings, your macros and fields, the keyer type
+and speed, the last host and each band's last frequency in
+`.maxibitx_panel.json` in your home folder.
 
 ---
 
@@ -628,8 +628,11 @@ folder.
   until you pull it out. Restart maxibitx after changing to a mono plug.
 - **A bug** goes in like paddles, with the keyer set to Bug.
 
-maxibitx always starts with the keyer set to **Straight** at 20 WPM, so
-choose your keyer type after each start.
+maxibitx itself starts with the keyer set to **Straight** at 20 WPM.
+The panel remembers the keyer type and speed you last chose on it and
+sets them again each time it connects, including after maxibitx
+restarts. A change made from another program (a logger's CAT or TCI)
+lasts until maxibitx stops.
 
 ### The keyer
 
@@ -1251,7 +1254,7 @@ while the tab is open.
 | A wavy spectrum full of ghosts and birdies that tune backwards | The codec started in a bad state | Restart maxibitx ([`08`](08_troubleshooting_and_bringup.md#a-spectrum-full-of-ghosts)) |
 | A few steady carriers on certain frequencies, with the antenna off | The receiver's own spurs | Normal for this hardware ([`08`](08_troubleshooting_and_bringup.md#the-receivers-own-spurs)) |
 | The key does nothing | Not in CW or CWR (in DIGI the key is ignored); a mono plug inserted while running | Choose CW; restart with the plug in |
-| Paddles send only one element per squeeze, or seem dead | The keyer is on Straight (it always starts there) | Choose Iambic A or B, or Ultimatic |
+| Paddles send only one element per squeeze, or seem dead | The keyer is on Straight (maxibitx starts there; the panel then sets the type you last chose on it) | Choose Iambic A or B, or Ultimatic |
 | Dots and dashes swapped | Paddle wiring | Settings → Reverse paddles |
 | No transmit; console says `PTT refused` | Outside your `[tx_band]` ranges | Tune into the band |
 | Transmits, but no power, from a computer in CW, USB or LSB | Computer PTT sends no audio in those modes | Use the key or mic; for digital, choose DIGI |
@@ -1289,8 +1292,8 @@ they come up.]**
 | Microphone SSB on the zBitx | Digital modes, and CW |
 | Remote keying of individual CW elements | CW from a computer goes as text |
 
-Settings changed while operating (AGC speeds, the keyer type and speed,
-RIT and XIT) aren't kept when maxibitx restarts; the panel's own
-settings are.
+Settings changed while operating (AGC speeds, paddle reversal, RIT and
+XIT) aren't kept when maxibitx restarts; the panel's own settings are,
+and so are the keyer type and speed chosen on the panel.
 
 **[TO BE COMPLETED: review this list as features are added.]**
