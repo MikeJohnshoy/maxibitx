@@ -544,7 +544,7 @@ decoder reads. Tap them to clear.
 - **WPM**: 1 to 60.
 - **The text box**, **SEND** (or Return) and **STOP**: send typed text
   as CW, and stop it.
-- **PWR**: transmit power, as a percentage of `max_power`; each arrow
+- **PWR**: transmit power, as a percentage of `power_limit`; each arrow
   step is 5%.
 - **TUNE**: a steady carrier for tuning an antenna tuner. In CW it is
   on the dial; in USB 1 kHz above it, in LSB 1 kHz below. It stops by
@@ -1046,9 +1046,10 @@ scale=0.00112
 
 To calibrate, into a dummy load with a wattmeter:
 
-1. Set `full_scale_power` to the power you are calibrating to (5 W on
-   an sBitx run conservatively), and `max_power` to the same.
-2. Set PWR to 100% on the panel and choose CW.
+1. Choose the power to calibrate each band to: 5 W on an sBitx run
+   conservatively, 10 W for more. Bands can differ: an sBitx makes far
+   more on 40 m than on 10 m.
+2. Set `power_limit=100`, PWR to 100% on the panel, and choose CW.
 3. On each band, tune to a test frequency in the band (the QRP calling
    frequencies are listed in
    [`tx_power_calibration.md`](dsp_design_notes/tx_power_calibration.md) §3),
@@ -1057,15 +1058,21 @@ To calibrate, into a dummy load with a wattmeter:
    `scale × √(target ÷ measured)`. For example, 4.0 W measured for a
    5 W target: `0.00112 × √(5/4) = 0.00125`.
 5. Edit the band's `scale`, restart, and check. One correction is
-   usually enough; repeat if not.
+   usually enough; repeat if not. Near its limit a power amplifier
+   compresses, and a band then needs a little more than the formula
+   says.
+6. Write what you measured in the band's comment, as the shipped files
+   do (`# calibrated 2026-12: 10 W @ 7.030 MHz`). Nothing reads it, but
+   it is the only record of what that band's 100% means.
 
-Then:
-
-- **`full_scale_power`** is the power the scales now give at 100%:
-  leave it at the value you calibrated to.
-- **`max_power`** is the most you allow. Set it lower to cap the radio
-  below its calibrated power without recalibrating; PWR is then a
-  percentage of it.
+Then **`power_limit`** is the most you allow, as a percentage of each
+band's calibrated power: 100 normally. Set it lower to run every band
+below its calibrated power without recalibrating, for example 50 to
+run bands calibrated to 10 W at 5 W. No program can exceed it, and PWR
+is a percentage of it. Files from before `power_limit` have
+`full_scale_power` and `max_power` in watts instead; maxibitx reads them
+as the matching percentage and says so at start-up, and the two lines
+can be replaced with `power_limit`.
 
 **About your meter.** A meter built into an antenna tuner may read low
 at a few watts and read between average and peak on voice
@@ -1127,8 +1134,7 @@ line that is missing takes its default, except `sbitx_version`.
 | Line | Default | What it does |
 |---|---|---|
 | `sbitx_version` | none: required | The board: `SBITX_V3` (sBitx DE, v2, v3) or `SBITX_V4` (zBitx) |
-| `full_scale_power` | 5 | Watts the `[tx_band]` scales give at full drive: what they were calibrated to |
-| `max_power` | 5 | The most the radio will put out, watts; PWR is a percentage of it |
+| `power_limit` | 100 | 1-100: the most the radio will put out, as a percentage of each band's calibrated power; PWR is a percentage of it ([§9](#power)) |
 | `ext_ptt_delay_ms` | 20 | 0-100: EXT_PTT's lead before RF, for an external amplifier |
 | `key_debounce_ms` | 3 | 0-20: how long a key contact is ignored after it changes |
 | `tci_port` | 50001 | TCI's TCP port; 0 turns TCI off |
@@ -1236,7 +1242,7 @@ while the tab is open.
 | TCI transmit audio | TCI transmissions, how many ran short of audio, the last one's longest wait | Many ran dry: the TCI program or network is slow |
 | si5351 reference, Codec sample rate | `cal` and `codec_rate` in use | They aren't what you set |
 | Crystal filter centre, BFO (transmit) | `xtal_filter_center` and `bfo_freq` in use | - |
-| Power | `full_scale_power`, `max_power`, and PWR | - |
+| Power | `power_limit`, and PWR | - |
 
 ---
 
@@ -1258,7 +1264,7 @@ while the tab is open.
 | Dots and dashes swapped | Paddle wiring | Settings → Reverse paddles |
 | No transmit; console says `PTT refused` | Outside your `[tx_band]` ranges | Tune into the band |
 | Transmits, but no power, from a computer in CW, USB or LSB | Computer PTT sends no audio in those modes | Use the key or mic; for digital, choose DIGI |
-| Low power on every band | PWR or `max_power` low; or `bfo_freq` changed since calibration | Check PWR and the Status tab's Power line; recalibrate ([§9](#power)) |
+| Low power on every band | PWR or `power_limit` low; or `bfo_freq` changed since calibration | Check PWR and the Status tab's Power line; recalibrate ([§9](#power)) |
 | Low power on one band | That band's `scale` | Recalibrate that band |
 | Voice sounds distorted on the air | MIC too high: ALC far past a couple of dB | Lower MIC |
 | Signal on the wrong sideband | Mode | Choose USB or LSB; DIGI is always USB |
