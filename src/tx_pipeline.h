@@ -211,10 +211,10 @@ double tx_pipeline_if_error_hz(const struct tx_pipeline *p, enum tx_pipeline_sig
                                double rate_ratio);
 
 // Sets the limiter's ceiling as an amplitude in (0, 1], where 1.0 is the
-// full-scale signal the per-band calibration turns into
-// full_scale_power watts. sound.c derives it from hw_settings.ini's
-// full_scale_power and max_power and the operator's POWER setting; see
-// hw_settings.h, "TX power ceiling". Out-of-range values clamp to 1.0.
+// full-scale signal the per-band calibration turns into that band's
+// calibrated power. sound.c derives it from hw_settings.ini's power_limit
+// and the operator's POWER setting; see hw_settings.h, "TX power limit".
+// Out-of-range values clamp to 1.0.
 // Safe to call from another thread between blocks.
 void tx_pipeline_set_ceiling(struct tx_pipeline *p, float ceiling);
 
