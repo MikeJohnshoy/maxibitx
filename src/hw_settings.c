@@ -57,8 +57,41 @@ double hw_settings_power_ratio(void) {
   return sqrt(tx_power_limit_pct / 100.0);
 }
 
+// The [tx_band] section being read: which of its three keys have been seen.
+// Its entry is committed when the section ends, in whatever order they
+// came, and a section that ends without all three is reported rather than
+// dropped silently.
+enum { BAND_F_START = 1, BAND_F_STOP = 2, BAND_SCALE = 4, BAND_ALL = 7 };
+static int band_open = 0; // inside a [tx_band] that has an entry slot
+static int band_keys = 0; // BAND_* seen in it
+static int band_number = 0; // its place among the file's [tx_band]s, from 1
+
+static void band_close(void) {
+  if (!band_open)
+    return;
+  band_open = 0;
+  struct tx_band_scale *b = &tx_band_scales[tx_band_scale_count];
+  if (band_keys == BAND_ALL && b->scale > 0.0 && b->f_stop > b->f_start) {
+    tx_band_scale_count++;
+    return;
+  }
+  char missing[48] = "";
+  if (!(band_keys & BAND_F_START))
+    strcat(missing, " f_start");
+  if (!(band_keys & BAND_F_STOP))
+    strcat(missing, " f_stop");
+  if (!(band_keys & BAND_SCALE))
+    strcat(missing, " scale");
+  printf("init: [tx_band] number %d in %s (f_start=%d) %s%s - transmit is refused in it\n",
+         band_number, HW_SETTINGS_PATH, b->f_start,
+         missing[0] ? "has no usable" : "has a zero scale or f_stop not above f_start",
+         missing);
+}
+
 void hw_settings_load(void) {
   tx_band_scale_count = 0;
+  band_open = 0;
+  band_number = 0;
   sbitx_version[0] = '\0';
   hw_i2c_bus = -1;
   tx_power_limit_pct = HW_DEFAULT_POWER_LIMIT_PCT;
@@ -87,10 +120,14 @@ void hw_settings_load(void) {
     if (*p == '[') {
       char name[32];
       if (sscanf(p, "[%31[^]]]", name) == 1) {
+        band_close();
         if (!strcmp(name, "tx_band")) {
           section = HW_SECTION_TX_BAND;
+          band_number++;
           if (tx_band_scale_count < HW_MAX_TX_BANDS) {
             memset(&tx_band_scales[tx_band_scale_count], 0, sizeof(tx_band_scales[0]));
+            band_open = 1;
+            band_keys = 0;
           } else {
             printf("init: %s has more than %d [tx_band] sections, "
                    "ignoring the rest\n",
@@ -134,8 +171,13 @@ void hw_settings_load(void) {
         printf("init: %s has a key \"%s\" that maxibitx doesn't read - a misspelling of "
                "sbitx_version?\n", HW_SETTINGS_PATH, key);
     }
-    if (sscanf(p, "%63[^=]=%ld", key, &value) != 2)
+    // Every number read as a double, so a fraction written without its
+    // leading zero (scale=.00143) is read too; whole-number keys take
+    // value, its integer part.
+    double dval;
+    if (sscanf(p, "%63[^=]=%lf", key, &dval) != 2)
       continue;
+    value = (long)dval;
     // "key = value" as well as "key=value": the scan above stops at '=', so
     // any space before it is still on the key, where it would stop the
     // comparisons below from matching and the line would be skipped silently.
@@ -239,43 +281,36 @@ void hw_settings_load(void) {
                  HW_SETTINGS_PATH, pct);
       } else if (!strcmp(key, "full_scale_power") || !strcmp(key, "max_power")) {
         // The older watt pair, read when power_limit isn't given. Watts can
-        // be fractional (5.5): re-parse as a double, since the %ld above
-        // only captured the integer part.
-        double watts;
-        if (sscanf(p, "%63[^=]=%lf", key, &watts) == 2 && watts > 0.0) {
+        // be fractional (5.5).
+        if (dval > 0.0) {
           if (!strcmp(key, "full_scale_power"))
-            old_full_scale_w = watts;
+            old_full_scale_w = dval;
           else
-            old_max_w = watts;
+            old_max_w = dval;
         }
       }
       // ssb_val and any other top-level keys: read past, not applied yet.
     } else if (is_top_level_key(key)) {
       printf("init: %s in %s is inside a [section], so it is ignored - move it above "
              "the first [section]\n", key, HW_SETTINGS_PATH);
-    } else if (section == HW_SECTION_TX_BAND && tx_band_scale_count < HW_MAX_TX_BANDS) {
+    } else if (section == HW_SECTION_TX_BAND && band_open) {
+      // Committed by band_close() when the section ends.
       struct tx_band_scale *b = &tx_band_scales[tx_band_scale_count];
       if (!strcmp(key, "f_start")) {
         b->f_start = (int)value;
+        band_keys |= BAND_F_START;
       } else if (!strcmp(key, "f_stop")) {
         b->f_stop = (int)value;
+        band_keys |= BAND_F_STOP;
       } else if (!strcmp(key, "scale")) {
-        // scale is a fraction (e.g. 0.00115) - re-parse as a double,
-        // the %ld above only captured its integer truncation.
-        double dval;
-        if (sscanf(p, "%63[^=]=%lf", key, &dval) == 2) {
-          b->scale = dval;
-          // A [tx_band] section's three keys (f_start, f_stop,
-          // scale) always appear together in hw_settings.ini,
-          // with 'scale' last - commit the entry once we have it.
-          if (b->f_start || b->f_stop)
-            tx_band_scale_count++;
-        }
+        b->scale = dval; // a fraction, e.g. 0.00115
+        band_keys |= BAND_SCALE;
       }
     }
     // Anything else (ssb_val, other sections' keys): read past.
   }
 
+  band_close();
   fclose(f);
 
   if (tx_band_scale_count > 0) {
