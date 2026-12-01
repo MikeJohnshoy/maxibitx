@@ -170,8 +170,8 @@ unless `MAXIBITX_RIGCTL_TRACE=1` is in maxibitx's environment.
 | `L AGC <2\|5\|3>` | `RPRT 0` | Sets the current mode's group; the name (`FAST`, `MEDIUM`, `SLOW`) works too. Hamlib's other values (off, superfast, user, auto): `RPRT -1`. |
 | `l MICGAIN` | `2.000000` | Mic gain - the TX drive control, USB/LSB only (extension). 2 at startup. |
 | `L MICGAIN <value>` | `RPRT 0` | Clamped to 0-64 (extension) |
-| `l RFPOWER` | `1.000000` | TX power, 0.0-1.0 of `max_power` in `data/hw_settings.ini` |
-| `L RFPOWER <0.0-1.0>` | `RPRT 0` | Moves the ALC limiter's ceiling. Clamped; it cannot exceed `max_power`. |
+| `l RFPOWER` | `1.000000` | TX power, 0.0-1.0 of `power_limit` in `data/hw_settings.ini`, itself a percentage of each band's calibrated power |
+| `L RFPOWER <0.0-1.0>` | `RPRT 0` | Moves the ALC limiter's ceiling. Clamped; it cannot exceed `power_limit`. |
 | `l ALC` | `0.00` | ALC gain reduction in **dB**, not Hamlib's 0.0-1.0. Peak-held ~1 s so it reads as a meter. Read-only (extension) |
 | `u NARROW` / `U NARROW <0\|1>` | `0` / `RPRT 0` | Narrow CW filter on/off (extension). In circuit only in CW and CWR: USB, LSB and DIGITAL hold it out whatever is set - a 300 Hz slice makes voice unreadable, and WSJT-X's audio is taken downstream of it, where it would hand the decoder a fraction of FT8's ~2.7 kHz window. The `u` form reports the **effective** state, so it reads `0` in those modes; the setting is remembered and comes back with CW or CWR. A `U NARROW 1` sent meanwhile still replies `RPRT 0` and takes effect then ([`dsp_design_notes/rx_uac_out_digital_mode_bandwidth.md`](dsp_design_notes/rx_uac_out_digital_mode_bandwidth.md) §11) |
 | `u FFTFILT` / `U FFTFILT <0\|1>` | `1` / `RPRT 0` | Which CW filter: 1 the FFT filter (the default, always minimum phase), 0 an elliptic IIR from the pre-designed bank. `CWPITCH`/`CWWIDTH` apply to either (extension) |
@@ -189,7 +189,7 @@ unless `MAXIBITX_RIGCTL_TRACE=1` is in maxibitx's environment.
 | `u CWDECODE` / `U CWDECODE <0\|1>` | `1` / `RPRT 0` | The CW decoder on (the default) or off. Turning it on starts afresh. It also starts afresh on entering CW or CWR from another mode, and when the receiver moves more than 300 Hz (a retune or RIT); a smaller move keeps what it has learned (extension) |
 | `l DECODEWPM` | `18` | The speed the decoder has learned from the signal, WPM (for Farnsworth spacing, the character speed), or 0 before it has learned one. Read-only (extension) |
 | `\interfaces` | one line, below | Every interface's state, for a status display (extension). Records separated by `\|`, each `name;where;state;detail`: `rigctld;TCP 4532;active;2 clients: 127.0.0.1, 192.168.1.20\|TCI;TCP 50001;active;1 of 4: 192.168.1.20 audio TX\|HPSDR;UDP 1024;waiting;...\|iq_stream;UDP 4536;...\|USB gadget;USB;...`. `state` is `off` (turned off by a setting), `down` (didn't start), `waiting` (no client) or `active`; `detail` is for a person: who is connected and what they take, or why it isn't running |
-| `\radio_status` | one line, below | The radio's health and settings (extension): `key=value` fields separated by `\|`. `board`, `uptime_s` (since start-up), `codec` (the start-up check: `clean`, `bad state`, `checking`, `not measured`), `xruns_capture`, `xruns_playback`, `clips` (receive clipping, episodes at least a second apart) and `last_clip_hz`, `tci_tx` and `tci_tx_dry` (TCI transmissions with audio, and those that ran dry) and `tci_last_longest_wait_ms`, `cal_hz`, `codec_rate_hz`, `xtal_center_hz`, `bfo_hz`, `full_scale_w`, `max_power_w`, `power_pct` |
+| `\radio_status` | one line, below | The radio's health and settings (extension): `key=value` fields separated by `\|`. `board`, `uptime_s` (since start-up), `codec` (the start-up check: `clean`, `bad state`, `checking`, `not measured`), `xruns_capture`, `xruns_playback`, `clips` (receive clipping, episodes at least a second apart) and `last_clip_hz`, `tci_tx` and `tci_tx_dry` (TCI transmissions with audio, and those that ran dry) and `tci_last_longest_wait_ms`, `cal_hz`, `codec_rate_hz`, `xtal_center_hz`, `bfo_hz`, `power_limit_pct` (`power_limit`), `power_pct` (POWER) |
 | `\shutdown_maxibitx` | `RPRT 0` | Stops maxibitx, as Ctrl-C or SIGTERM does: PTT and the relays dropped first, then everything in turn. The reply comes first; the connection then closes. Any client on the network can send it, as any can key the transmitter (extension) |
 | `\spot` | `37 14058037` | SPOT, auto zero-beat, one shot: finds the strongest CW tone within the narrow filter's width of the pitch (300 Hz either side with the filter out) in the last 1.5 s of audio and moves the dial so that station is heard exactly on the pitch. RIT is cleared, so the transmitter lands on it; XIT is kept. Reply: how far the dial moved, in Hz, and the new dial frequency. `RPRT -9`: not in CW or CWR, or transmitting. `RPRT -5`: under 1.5 s since the last retune, RIT, pitch or mode change; try again. `RPRT -12`: no tone at least 10 dB above the noise in the filter, or a stronger one within 150 Hz outside it (so a weak station beside a strong one isn't moved onto the strong one's keying sidebands). The search runs on the rigctld thread, not the audio thread, and takes about 12 ms on a desktop PC (extension) |
 | `l SIDRIVE` / `L SIDRIVE <2\|4\|6\|8>` | `8` / `RPRT 0` | The si5351's output drive in mA, for every clock. Set, it rewrites both receive clocks at once and lasts until restart (maxibitx starts at 8 mA). Less drive means slower edges and weaker harmonics, but also less LO at the mixers, and transmit uses it too: the per-band TX power scales were calibrated at 8 mA. For comparing spurs (`tools/spur_survey.py --drive`). `RPRT -1` while transmitting or for any other value (extension) |
@@ -209,7 +209,7 @@ syntax. `AF`, `CWPITCH`, `KEYSPD`, `RFPOWER` and `STRENGTH` are real Hamlib leve
 advertised in `dump_state`.
 
 Two of these are easy to confuse. `RFPOWER` sets a ceiling: it lowers
-the limiter's threshold, so turning it up can never exceed `max_power`.
+the limiter's threshold, so turning it up can never exceed `power_limit`.
 `MICGAIN` is drive: it decides how hard the signal is pushed into
 whatever ceiling is in force, so past the ceiling it moves `ALC` rather
 than output power. To set a voice level, advance `MICGAIN` until speech
@@ -384,7 +384,7 @@ is ignored. Receiver and transceiver numbers other than 0 are ignored.
 | `dds:0[,hz];` | The same frequency: the I/Q is centred on the dial. `if:0,ch;` is always 0. |
 | `modulation:0[,mode];` | `usb`, `lsb`, `cw`, `cwr`, `digu` (DIGITAL). Another name is answered with the mode in force. |
 | `trx:0[,true\|false[,source]];` | PTT - see below. |
-| `drive:0[,0-100];` | Transmit power, percent of `max_power` (rigctld's `RFPOWER`). `tune_drive` reads the same. |
+| `drive:0[,0-100];` | Transmit power, percent of `power_limit` (rigctld's `RFPOWER`). `tune_drive` reads the same. |
 | `volume[:dB];` | Speaker volume, -60 to 0 dB; 0.5 dB per percent of rigctld's `AF`, so -50 dB and below is silent (read as -60). |
 | `mute[:true\|false];`, `rx_mute:0[,…];` | Volume to 0, and back to where it was. |
 | `rit_enable:0[,…];`, `rit_offset:0[,hz];` | RIT, receive only, ±9999 Hz; the offset and the switch are set separately. |
