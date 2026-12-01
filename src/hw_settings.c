@@ -23,8 +23,7 @@
 struct tx_band_scale tx_band_scales[HW_MAX_TX_BANDS];
 int tx_band_scale_count = 0;
 
-double tx_full_scale_power = HW_DEFAULT_FULL_SCALE_POWER;
-double tx_max_power = HW_DEFAULT_MAX_POWER;
+int tx_power_limit_pct = HW_DEFAULT_POWER_LIMIT_PCT;
 int tx_ext_ptt_delay_ms = HW_DEFAULT_EXT_PTT_DELAY_MS;
 int key_debounce_ms = HW_DEFAULT_KEY_DEBOUNCE_MS;
 int tci_port = TCI_DEFAULT_PORT;
@@ -43,8 +42,9 @@ enum hw_section { HW_SECTION_TOP, HW_SECTION_TCXO, HW_SECTION_TX_BAND, HW_SECTIO
 // of the file, which is inside the last [tx_band] - would otherwise be
 // skipped without a word.
 static int is_top_level_key(const char *key) {
-  static const char *const keys[] = { "bfo_freq", "xtal_filter_center", "full_scale_power",
-                                      "max_power", "ext_ptt_delay_ms", "key_debounce_ms",
+  static const char *const keys[] = { "bfo_freq", "xtal_filter_center", "power_limit",
+                                      "full_scale_power", "max_power", "ext_ptt_delay_ms",
+                                      "key_debounce_ms",
                                       "tci_port", "tci_max_clients", "tci_bind",
                                       "sbitx_version", "i2c_bus", "cal" };
   for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
@@ -54,18 +54,17 @@ static int is_top_level_key(const char *key) {
 }
 
 double hw_settings_power_ratio(void) {
-  if (tx_full_scale_power <= 0.0 || tx_max_power <= 0.0)
-    return 1.0;
-  double ratio = tx_max_power / tx_full_scale_power;
-  if (ratio >= 1.0)
-    return 1.0; // a ceiling above full scale is just full scale
-  return sqrt(ratio);
+  return sqrt(tx_power_limit_pct / 100.0);
 }
 
 void hw_settings_load(void) {
   tx_band_scale_count = 0;
   sbitx_version[0] = '\0';
   hw_i2c_bus = -1;
+  tx_power_limit_pct = HW_DEFAULT_POWER_LIMIT_PCT;
+  int limit_given = 0;
+  // The older watt pair (hw_settings.h, "TX power limit"): 0 until read.
+  double old_full_scale_w = 0.0, old_max_w = 0.0;
 
   FILE *f = fopen(HW_SETTINGS_PATH, "r");
   if (!f) {
@@ -229,17 +228,25 @@ void hw_settings_load(void) {
                  HW_SETTINGS_PATH, HW_MAX_TCI_CLIENTS, n);
         else
           printf("init: tci_max_clients loaded from %s: %ld\n", HW_SETTINGS_PATH, n);
+      } else if (!strcmp(key, "power_limit")) {
+        // Percent of each band's calibrated power (hw_settings.h, "TX power
+        // limit").
+        long pct = value < 1 ? 1 : value > 100 ? 100 : value;
+        tx_power_limit_pct = (int)pct;
+        limit_given = 1;
+        if (pct != value)
+          printf("init: power_limit=%ld in %s is outside 1-100 - using %ld%%\n", value,
+                 HW_SETTINGS_PATH, pct);
       } else if (!strcmp(key, "full_scale_power") || !strcmp(key, "max_power")) {
-        // Watts, and fractional on a real board (5.5) - re-parse as a
-        // double, the %ld above only captured the integer truncation.
-        // What each one means: hw_settings.h, "TX power ceiling".
+        // The older watt pair, read when power_limit isn't given. Watts can
+        // be fractional (5.5): re-parse as a double, since the %ld above
+        // only captured the integer part.
         double watts;
         if (sscanf(p, "%63[^=]=%lf", key, &watts) == 2 && watts > 0.0) {
           if (!strcmp(key, "full_scale_power"))
-            tx_full_scale_power = watts;
+            old_full_scale_w = watts;
           else
-            tx_max_power = watts;
-          printf("init: %s loaded from %s: %.2f W\n", key, HW_SETTINGS_PATH, watts);
+            old_max_w = watts;
         }
       }
       // ssb_val and any other top-level keys: read past, not applied yet.
@@ -276,20 +283,29 @@ void hw_settings_load(void) {
            HW_SETTINGS_PATH);
   }
 
-  if (tx_max_power > tx_full_scale_power) {
-    printf("init: max_power (%.2f W) is above full_scale_power (%.2f W) - "
-           "the limiter can only reduce, so the ceiling is rated output\n",
-           tx_max_power, tx_full_scale_power);
+  if (old_full_scale_w > 0.0 || old_max_w > 0.0) {
+    if (limit_given) {
+      printf("init: full_scale_power and max_power in %s are ignored - power_limit "
+             "replaces them; they can be deleted\n", HW_SETTINGS_PATH);
+    } else {
+      // A missing one counts as 5 W.
+      double full = old_full_scale_w > 0.0 ? old_full_scale_w : 5.0;
+      double max = old_max_w > 0.0 ? old_max_w : 5.0;
+      long pct = lround(100.0 * max / full);
+      tx_power_limit_pct = (int)(pct < 1 ? 1 : pct > 100 ? 100 : pct);
+      printf("init: %s has full_scale_power and max_power - read as power_limit=%d; "
+             "replace them with that line (docs/01_user_manual.md, section 9)\n",
+             HW_SETTINGS_PATH, tx_power_limit_pct);
+    }
   }
-  double ratio = hw_settings_power_ratio();
-  if (ratio >= 1.0) {
-    printf("init: TX ceiling is rated output, %.2f W - the limiter holds full "
-           "scale and pulls back anything driven past it\n",
-           tx_full_scale_power);
+  if (tx_power_limit_pct >= 100) {
+    printf("init: TX power limit 100%% - each band's calibrated power; the limiter "
+           "pulls back anything driven past it\n");
   } else {
-    printf("init: TX ceiling %.2f W of %.2f W rated (limiter at %.3f of full "
-           "amplitude, %.1f dB below rated)\n",
-           tx_max_power, tx_full_scale_power, ratio, -20.0 * log10(ratio));
+    double ratio = hw_settings_power_ratio();
+    printf("init: TX power limit %d%% of each band's calibrated power (limiter at %.3f "
+           "of full amplitude, %.1f dB down)\n",
+           tx_power_limit_pct, ratio, -20.0 * log10(ratio));
   }
 }
 
