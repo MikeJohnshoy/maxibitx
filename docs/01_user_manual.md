@@ -1262,7 +1262,7 @@ while the tab is open.
 | The key does nothing | Not in CW or CWR (in DIGI the key is ignored); a mono plug inserted while running | Choose CW; restart with the plug in |
 | Paddles send only one element per squeeze, or seem dead | The keyer is on Straight (maxibitx starts there; the panel then sets the type you last chose on it) | Choose Iambic A or B, or Ultimatic |
 | Dots and dashes swapped | Paddle wiring | Settings → Reverse paddles |
-| No transmit; console says `PTT refused` | Outside your `[tx_band]` ranges | Tune into the band |
+| No transmit; console says `PTT refused` | Outside your `[tx_band]` ranges, or that band's section is incomplete (start-up then names it: `[tx_band] number N ... transmit is refused in it`) | Tune into the band, or give the section all three lines: `f_start`, `f_stop`, `scale` |
 | Transmits, but no power, from a computer in CW, USB or LSB | Computer PTT sends no audio in those modes | Use the key or mic; for digital, choose DIGI |
 | Low power on every band | PWR or `power_limit` low; or `bfo_freq` changed since calibration | Check PWR and the Status tab's Power line; recalibrate ([§9](#power)) |
 | Low power on one band | That band's `scale` | Recalibrate that band |
