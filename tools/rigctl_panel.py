@@ -1356,8 +1356,12 @@ class Panel(tk.Tk):
         self.span_var = tk.StringVar(value=self.span_label(SPECTRUM_DEFAULT_HALF_SPAN_HZ))
         self.agc_var = tk.StringVar(value="")
         self.micgain_var = tk.StringVar(value="--")
-        self.keyer_var = tk.StringVar(value=KEYER_MODES[4])
-        self.wpm_var = tk.StringVar(value="20")
+        # The keyer type and speed are the radio's, and maxibitx starts at
+        # straight, 20 WPM. The panel keeps the last ones chosen on it and
+        # sends them each time it connects (saved_keyer_commands()).
+        keyer = cfg.get("keyer")
+        self.keyer_var = tk.StringVar(value=keyer if keyer in KEYER_MODES else KEYER_MODES[4])
+        self.wpm_var = tk.StringVar(value=str(self.saved_wpm() or 20))
         self.wpm_focused = False
         self.cw_text_var = tk.StringVar(value="")
         self.power_var = tk.StringVar(value="--")
@@ -1728,12 +1732,19 @@ class Panel(tk.Tk):
             return
         self.connecting = True
 
+        restore = self.saved_keyer_commands()
+
         def run():
             try:
                 self.client.connect(host, port)
                 error = None
             except OSError as e:
                 error = f"couldn't connect to {host}:{port} - {e}"
+            else:
+                # Before the first poll, so the controls never show the
+                # radio's start-up keyer in between.
+                for command in restore:
+                    self.client.query(command)
             self.after(0, lambda: self.on_connect_result(host, port, error))
         threading.Thread(target=run, daemon=True).start()
 
@@ -2285,8 +2296,27 @@ class Panel(tk.Tk):
         doesn't know leaves the menu blank."""
         self.agc_var.set(next((name for name, n in AGC_SPEEDS if n == number), ""))
 
+    def saved_wpm(self):
+        wpm = self.cfg.get("wpm")
+        return wpm if isinstance(wpm, int) and 1 <= wpm <= 60 else None
+
+    def saved_keyer_commands(self):
+        """What restores the keyer type and speed last chosen on the panel:
+        sent on every connect, so they come back after maxibitx restarts.
+        Only choices made on the panel are kept; a change from CAT or TCI
+        lasts until maxibitx stops."""
+        commands = []
+        if self.cfg.get("keyer") in KEYER_MODES:
+            commands.append(f"U KEYER {KEYER_MODES.index(self.cfg['keyer'])}")
+        if self.saved_wpm() is not None:
+            commands.append(f"L KEYSPD {self.saved_wpm()}")
+        return commands
+
     def on_keyer_selected(self, _event=None):
-        self.query_async(f"U KEYER {KEYER_MODES.index(self.keyer_var.get())}")
+        keyer = self.keyer_var.get()
+        self.query_async(f"U KEYER {KEYER_MODES.index(keyer)}")
+        self.cfg["keyer"] = keyer
+        save_config(self.cfg)
 
     def on_wpm_changed(self):
         try:
@@ -2294,6 +2324,9 @@ class Panel(tk.Tk):
         except ValueError:
             return   # the next poll puts the radio's value back
         self.query_async(f"L KEYSPD {wpm}")
+        if self.cfg.get("wpm") != wpm:
+            self.cfg["wpm"] = wpm
+            save_config(self.cfg)
 
     def on_wpm_focus_out(self, _event=None):
         self.wpm_focused = False
