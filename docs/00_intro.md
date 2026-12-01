@@ -1412,17 +1412,19 @@ held and then decaying at 20 dB per second.
 The ceiling, set every block, is
 
 ```
-ceiling = sqrt(POWER × min(1, max_power / full_scale_power))
+ceiling = sqrt(POWER × power_limit / 100)
 ```
 
-`full_scale_power` is the board's measured rated output and
-`max_power` the most the operator allows, both in watts in
-`hw_settings.ini` (5 and 5 on the author's board). POWER is the
-operator's 0 to 100% control (rigctld `RFPOWER`, TCI `drive`). With the
-two watt values equal and POWER at 100%, the ceiling is 1.0: the radio
-makes rated power, and the limiter only pulls back audio driven past
+Each band's `[tx_band]` scale turns a full-scale signal into that
+band's calibrated power, which can differ from band to band: an sBitx
+makes far more on 40 m than on 10 m. `power_limit` in
+`hw_settings.ini` caps every band at a percentage of its own calibrated
+power, 100 unless set lower. POWER is the operator's 0 to 100% control
+(rigctld `RFPOWER`, TCI `drive`), a share of that limit. With the limit
+at 100 and POWER at 100%, the ceiling is 1.0: each band makes its
+calibrated power, and the limiter only pulls back audio driven past
 full scale. Because the only gain after the ceiling is fixed, no client
-can exceed `max_power`.
+can exceed the limit.
 
 ### From the pipeline to the exciter
 
@@ -1486,10 +1488,11 @@ around the relay sequence, never a level control.
   level (WSJT-X's Pwr slider), set by watching ALC, as with any rig.
 - **ALC** (rigctld `l ALC`) reports the deepest gain reduction, held and
   decaying at 20 dB a second, so it reads as a meter.
-- **`full_scale_power` and `max_power`** in `hw_settings.ini`: the first
-  is the board's measured rated output, the second the most the
-  operator allows. Equal values are the normal setting; a lower
-  `max_power` is the same as a lower POWER, kept across restarts.
+- **`power_limit`** in `hw_settings.ini`: the most the operator allows,
+  as a percentage of each band's calibrated power. 100 is the normal
+  setting; a lower limit is the same as a lower POWER, kept across
+  restarts. The older `full_scale_power` and `max_power`, in watts, are
+  still read when it's absent, as the matching percentage.
 - **The monitor** to the local speaker follows the volume control and
   mute: the sidetone and the test tones as loud as a received signal at
   the AGC's level (`MONITOR_PEAK_AMPLITUDE`), and a host's transmit audio
