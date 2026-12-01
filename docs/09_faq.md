@@ -138,7 +138,7 @@ per-band `scale` table carry straight over from a calibrated board.
 
 One trap in that file: a top-level key placed below a `[section]`
 header belongs to that section and is ignored, so `bfo_freq`,
-`xtal_filter_center`, `full_scale_power` and the other top-level keys
+`xtal_filter_center`, `power_limit` and the other top-level keys
 go above the first `[section]` (`cal` may also be in `[tcxo]`, where
 sbitx puts it). The console names any key in the wrong place
 ([`08_troubleshooting_and_bringup.md`](08_troubleshooting_and_bringup.md#the-radio-board-at-startup)).
@@ -217,19 +217,19 @@ A peak limiter holds the transmitted envelope at or below a ceiling, as
 a gain rather than a clip, so a signal held at the ceiling comes out
 clean, just smaller. POWER moves the ceiling; mic gain (or, in DIGITAL,
 the host's level) is the drive pushed into it; ALC reads how far the
-limiter is pulling back. `full_scale_power` and `max_power` in
-`hw_settings.ini` set the ceiling in watts, so no client can exceed
-`max_power`. The limiter never raises quiet audio, and CW never moves
+limiter is pulling back. `power_limit` in `hw_settings.ini` caps the
+ceiling at a percentage of each band's calibrated power, so no client
+can exceed it. The limiter never raises quiet audio, and CW never moves
 it, so `cw.c`'s 9 ms rise and fall come through untouched.
 [`00_intro.md`](00_intro.md#setting-power) is the full account.
 
-### Does the limiter need headroom between `full_scale_power` and `max_power`?
+### Does the limiter need headroom below full power?
 
-No. Equal values are the normal setting, as a 100 W rig makes 100 W on
-CW and 100 W PEP on SSB. The working range is on the drive side, where
-mic gain reaches 64× and a host's audio can arrive 20 dB or more above
-full scale. A `max_power` below `full_scale_power` simply means running
-below rated power.
+No. `power_limit=100` is the normal setting, as a 100 W rig makes 100 W
+on CW and 100 W PEP on SSB. The working range is on the drive side,
+where mic gain reaches 64× and a host's audio can arrive 20 dB or more
+above full scale. A lower `power_limit` simply means running below each
+band's calibrated power.
 
 ### How does maxibitx's ALC differ from sbitx's?
 
