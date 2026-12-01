@@ -66,35 +66,32 @@ double hw_settings_tx_scale(int freq_hz);
 // transmit at all, which is a worse failure than an uncalibrated one.
 int hw_settings_tx_allowed(int freq_hz);
 
-// ---- TX power ceiling ---------------------------------------------------
+// ---- TX power limit -----------------------------------------------------
 //
-// Two top-level watt values in hw_settings.ini, both about this board:
+// Each [tx_band] scale above makes its band's full power: whatever power
+// that band was calibrated to, which can differ from band to band (an
+// sBitx makes far more on 40 m than on 10 m). power_limit, a top-level
+// key, caps every band at a percentage of its own full power: 1-100, 100
+// if absent. Nothing may exceed it, whatever a CAT or TCI client asks
+// for; the operator's POWER setting (sound.h) is a fraction of it.
 //
-//   full_scale_power - the PEP a full-scale (amplitude 1.0) signal makes,
-//                      once the [tx_band] scales above are calibrated to
-//                      give that same power on every band. This board's
-//                      rated output. A measurement.
-//   max_power        - the ceiling tx_pipeline.c's limiter holds. Nothing
-//                      may exceed it, whatever a CAT client asks for. A
-//                      choice: lower it to run below rated power.
+// sound.c turns it into the limiter's amplitude ceiling,
+// sqrt(power_fraction * power_limit / 100), and hands that to
+// tx_pipeline_set_ceiling(). At 100 the ceiling is 1.0, the normal
+// setting: the limiter holds each band at its full power. The limiter's
+// working range comes from the drive side - mic gain and host audio
+// levels can exceed full scale by a long way - not from a lower limit.
+// How to measure: docs/dsp_design_notes/tx_test_tones_and_alc.md.
 //
-// sound.c turns them into the limiter's amplitude ceiling,
-// sqrt(power_fraction * max_power / full_scale_power), and hands that to
-// tx_pipeline_set_ceiling(). Equal values give a ceiling of 1.0, which is
-// the normal setting: the radio makes rated power and the limiter holds
-// it there. The limiter's working range comes from the drive side - mic
-// gain and host audio levels can exceed full scale by a long way - not
-// from setting max_power below rated. How to measure either:
-// docs/dsp_design_notes/tx_test_tones_and_alc.md.
-#define HW_DEFAULT_FULL_SCALE_POWER 5.0 // what the [tx_band] scales are
-#define HW_DEFAULT_MAX_POWER 5.0        // calibrated against today
+// The older pair of watt values, full_scale_power and max_power, is still
+// read when power_limit isn't there: the limit is then max_power as a
+// percentage of full_scale_power, and start-up says so.
+#define HW_DEFAULT_POWER_LIMIT_PCT 100
 
-extern double tx_full_scale_power;
-extern double tx_max_power;
+extern int tx_power_limit_pct;
 
-// max_power / full_scale_power as an amplitude (the square root, since
-// power goes as amplitude squared), clamped to (0, 1]. 1.0 when the two
-// are equal or either is unusable.
+// power_limit as an amplitude: the square root of power_limit / 100,
+// since power goes as amplitude squared. In (0, 1].
 double hw_settings_power_ratio(void);
 
 // ---- External PTT sequencing --------------------------------------------
