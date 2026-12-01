@@ -295,7 +295,9 @@ init: key ready - tip BCM 5, ring BCM 4, edge-timestamped, 3 ms debounce; paddle
 init: keyer straight, 20 WPM - set with rigctld U KEYER / L KEYSPD or CAT KS
 ```
 
-maxibitx always starts as a straight key at 20 WPM. **A paddle that seems
+maxibitx always starts as a straight key at 20 WPM; the control panel
+then sets the keyer type and speed last chosen on it when it connects.
+**A paddle that seems
 dead, or keys only one element per squeeze,** is usually the keyer mode:
 check `u KEYER` (0 straight, 1 bug, 2 ultimatic, 3 iambic A, 4 iambic B).
 A mode change waits until the keyer is idle, so it doesn't take effect
