@@ -100,7 +100,7 @@ rigctld commands used:
     l AF / L AF             volume, 0.0-1.0
     l STRENGTH              S-meter, dB relative to S9
     l AGC / L AGC           AGC speed, Hamlib's numbers: 2 fast, 5 medium, 3 slow
-    l RFPOWER / L RFPOWER   TX power, 0.0-1.0 of max_power
+    l RFPOWER / L RFPOWER   TX power, 0.0-1.0 of hw_settings.ini's power_limit
     l ALC                   limiter gain reduction, dB
     l MICGAIN / L MICGAIN   mic gain multiplier, USB/LSB
     u NARROW / U NARROW     the CW filter in or out (held out but in CW and CWR)
@@ -1234,7 +1234,7 @@ class SettingsDialog(tk.Toplevel):
             "codec_rate_hz": hz("codec_rate_hz"),
             "xtal_center_hz": hz("xtal_center_hz"),
             "bfo_hz": hz("bfo_hz"),
-            "power": f"{num('full_scale_w'):g} W full scale, {num('max_power_w'):g} W max, "
+            "power": f"limit {num('power_limit_pct', 100):.0f}% of calibrated, "
                      f"POWER {num('power_pct'):.0f}%",
         }
 
