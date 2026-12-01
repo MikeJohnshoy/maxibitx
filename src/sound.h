@@ -73,11 +73,11 @@ void sound_set_tx_drive(int percent);
 void sound_set_mic_tx_gain(double gain);
 double sound_get_mic_tx_gain(void);
 
-/* The operator's POWER setting, 0.0-1.0 of hw_settings.ini's max_power.
+/* The operator's POWER setting, 0.0-1.0 of hw_settings.ini's power_limit.
    It moves tx_pipeline.c's limiter ceiling, so the limiter holds whatever
-   power is selected and max_power stays unreachable from here. Starts at
-   1.0. Reached via rigctld's l/L RFPOWER (hamlib.c) and
-   tools/rigctl_panel.py's Power slider.
+   power is selected and nothing above the limit is reachable from here.
+   Starts at 1.0. Reached via rigctld's l/L RFPOWER (hamlib.c), TCI's
+   drive, and tools/rigctl_panel.py's PWR box.
 
    Not to be confused with sound_set_tx_drive() above, which is the
    codec's analog output - mute sequencing, not a power control. MICGAIN
