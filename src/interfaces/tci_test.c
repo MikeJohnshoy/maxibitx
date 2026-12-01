@@ -350,7 +350,7 @@ static void test_control(void) {
   drain(b);
 
   send_text(a, "drive:0,40;");
-  CHECK(expect(b, "drive:0,40;", 1000) && fabs(stub_power - 0.4) < 1e-9, "drive 40 -> 0.40 of max_power");
+  CHECK(expect(b, "drive:0,40;", 1000) && fabs(stub_power - 0.4) < 1e-9, "drive 40 -> 0.40 of the power limit");
   send_text(a, "volume:-12;");
   CHECK(expect(a, "volume:-12;", 1000) && stub_volume == 76, "volume -12 dB -> 76%%, echoed exactly");
   send_text(a, "mute:true;");
