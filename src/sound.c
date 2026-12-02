@@ -23,6 +23,7 @@
 #include "rx_audio.h"
 #include "sound.h"
 #include "tci.h"
+#include "thread_name.h"
 #include "tone_gen.h"
 #include "tx_pipeline.h"
 #include "upsample48k.h"
@@ -1005,6 +1006,7 @@ static void loop_timing_note(struct loop_timing_tracker *t, int64_t read_ns,
 /*  Audio thread - capture -> sound_process() -> playback             */
 /* ------------------------------------------------------------------ */
 static void *audio_loop(void *arg) {
+  thread_name("mx-audio");
   (void)arg;
 
   int32_t cap_buf[MAX_FRAMES * CHANNELS];
