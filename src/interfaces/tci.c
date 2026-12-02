@@ -43,6 +43,7 @@
 #include "tci_cw.h"
 #include "tci_stream.h"
 #include "tci_ws.h"
+#include "thread_name.h"
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>
@@ -780,6 +781,7 @@ static void rx_sensors(void) {
 }
 
 static void *service_main(void *arg) {
+  thread_name("mx-tci-svc");
   (void)arg;
   struct timespec next;
   clock_gettime(CLOCK_MONOTONIC, &next);
