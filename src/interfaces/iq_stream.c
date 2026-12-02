@@ -44,6 +44,7 @@
 // (docs/dsp_design_notes/interfaces_and_codec_bringup_notes.md §2).
 
 #include "iq_stream.h"
+#include "thread_name.h"
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -244,6 +245,7 @@ static void build_and_send_packet(void) {
 }
 
 static void *iq_stream_pacer_thread(void *arg) {
+  thread_name("mx-iq-pacer");
   (void)arg;
   struct timespec next;
   clock_gettime(CLOCK_MONOTONIC, &next);
@@ -279,6 +281,7 @@ static void *iq_stream_pacer_thread(void *arg) {
 }
 
 static void *iq_stream_listener_thread(void *arg) {
+  thread_name("mx-iq-listen");
   (void)arg;
   uint8_t buf[64]; // content is never inspected - any datagram subscribes
   struct sockaddr_in sender;
