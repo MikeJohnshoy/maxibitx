@@ -10,6 +10,7 @@
 
 #include "hpsdr_p1.h"
 #include "cw.h"
+#include "thread_name.h"
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -236,6 +237,7 @@ void hpsdr_send_iq(double *i_samples, double *q_samples, int n) {
 // so the long-run average rate stays locked to the real sample rate
 // with no cumulative drift no matter how long this runs.
 static void *hpsdr_pacer_thread(void *arg) {
+  thread_name("mx-hpsdr-iq");
   (void)arg;
   struct timespec next;
   clock_gettime(CLOCK_MONOTONIC, &next);
@@ -459,6 +461,7 @@ static void handle_command(uint8_t *buf, int len, struct sockaddr_in *sender) {
 }
 
 static void *hpsdr_poll_thread(void *arg) {
+  thread_name("mx-hpsdr-cmd");
   (void)arg;
   uint8_t buf[2048];
   struct sockaddr_in sender;
