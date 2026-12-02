@@ -8,6 +8,7 @@
 // the console what it found and did.
 
 #include "codec_check.h"
+#include "thread_name.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -128,6 +129,7 @@ static double measure(int *harmonic) {
 }
 
 static void *check(void *arg) {
+  thread_name("mx-codec-check");
   (void)arg;
   sleep_ms(CODEC_CHECK_SETTLE_MS);
   int h = 0;
