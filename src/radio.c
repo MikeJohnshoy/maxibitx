@@ -6,6 +6,7 @@
 #include "radio_hw.h"
 #include "si5351.h"
 #include "sound.h"
+#include "thread_name.h"
 #include "cw.h"       // cw_set_pitch() - radio_set_cw_pitch() below
 #include "rx_audio.h" // rx_audio_set_demod(), rx_audio_spot() - radio_set_mode(), radio_spot()
 #include "cw_decoder.h" // cw_decoder_reset() - decoder_follow() below
@@ -446,6 +447,7 @@ static void radio_tx_apply(int tx_on) {
 }
 
 static void *radio_tx_worker(void *arg) {
+  thread_name("mx-tr");
   (void)arg;
 
   for (;;) {
