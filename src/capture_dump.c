@@ -10,6 +10,7 @@
 // the crystal filter, R = the mic).
 
 #include "capture_dump.h"
+#include "thread_name.h"
 #include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
@@ -88,6 +89,7 @@ void capture_dump_block_signal(void) {
 }
 
 static void *writer(void *arg) {
+  thread_name("mx-capdump");
   (void)arg;
   sigset_t set;
   sigemptyset(&set);
