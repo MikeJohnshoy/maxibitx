@@ -22,6 +22,7 @@
 
 #include "encoder.h"
 #include "gpio.h"
+#include "thread_name.h"
 #include <errno.h>
 #include <linux/gpio.h>
 #include <poll.h>
@@ -194,6 +195,7 @@ static int arm_from_lines(void) {
 }
 
 static void *encoder_loop(void *arg) {
+  thread_name("mx-knobs");
   (void)arg;
   struct gpio_v2_line_event evs[16];
 
