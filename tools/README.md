@@ -158,9 +158,12 @@ The screen, top to bottom:
   **CW FILTER:** the CW filter on or off, its width and its centre (the
   CW pitch). It is in circuit only in CW and CWR: in USB, LSB and DIGI the
   radio holds it out whatever it is set to, the controls grey out and the
-  group says so, and the setting comes back with CW. While it is on, a
-  shaded band behind the trace and a bar on the scale show what it
-  passes: its width, centred on the dial, moved with RIT.
+  group says so, and the setting comes back with CW. A shaded band
+  behind the trace and a bar on the scale show what the receiver
+  passes, moved with RIT: with the CW filter on, its width, centred on
+  the dial; otherwise the 3 kHz the demodulator keeps on the selected
+  side (`rx_audio.c`'s stage 1), above the dial in USB, DIGI and CW,
+  below it in LSB and CWR. In DIGI that is the audio WSJT-X gets.
 - **Spectrum:** span (5, 10 or 25 kHz), the AGC (fast, medium or slow:
   maxibitx keeps one for CW and CWR, one for USB and LSB and one for
   DIGI, so the menu shows the current mode's), a status line, the S-meter, then
