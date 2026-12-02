@@ -14,6 +14,7 @@
 
 #include "key_input.h"
 #include "gpio.h"
+#include "thread_name.h"
 #include "radio_hw.h" // KEY_TIP_GPIO, KEY_RING_GPIO
 #include <errno.h>
 #include <linux/gpio.h>
@@ -349,6 +350,7 @@ static void input_loop_fail(const char *what) {
 }
 
 static void *input_loop(void *arg) {
+  thread_name("mx-key");
   (void)arg;
   struct gpio_v2_line_event evs[16];
 
