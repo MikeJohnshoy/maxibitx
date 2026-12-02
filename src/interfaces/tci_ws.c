@@ -14,6 +14,7 @@
 
 #define _GNU_SOURCE
 #include "tci_ws.h"
+#include "thread_name.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
@@ -266,6 +267,9 @@ static int send_all(int fd, const uint8_t *p, size_t n) {
 
 static void *writer_main(void *arg) {
   struct ws_client *c = arg;
+  char name[16];
+  snprintf(name, sizeof(name), "mx-tci-wr-%d", (int)(c - clients));
+  thread_name(name);
   for (;;) {
     pthread_mutex_lock(&c->qlock);
     while (!c->head && !c->draining && !c->failed)
@@ -500,6 +504,9 @@ struct reader_start {
 
 static void *reader_main(void *arg) {
   struct reader_start *rs = arg;
+  char name[16];
+  snprintf(name, sizeof(name), "mx-tci-rd-%d", rs->slot);
+  thread_name(name);
   struct ws_client *c = &clients[rs->slot];
   char peer[64];
   memcpy(peer, rs->peer, sizeof(peer));
@@ -567,6 +574,7 @@ static void *reader_main(void *arg) {
 /* ---- Accept and lifetime --------------------------------------------- */
 
 static void *accept_main(void *arg) {
+  thread_name("mx-tci-accept");
   (void)arg;
   while (atomic_load(&running)) {
     struct sockaddr_in addr;
