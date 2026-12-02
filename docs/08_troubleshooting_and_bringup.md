@@ -27,6 +27,8 @@ Hardware bring-up gotchas that don't belong in the design docs proper:
   timing pattern, maxibitx's check for it, and the raw-capture dump for
   looking at what the codec delivers
   ([below](#a-spectrum-full-of-ghosts)).
+- Which of maxibitx's threads is using the CPU
+  ([below](#which-thread-is-busy)).
 - Surveying the receiver's own spurs with a dummy load, on a new board
   or after a hardware change ([below](#the-receivers-own-spurs)).
 - Anything else discovered during bring-up on real hardware that would
@@ -574,3 +576,26 @@ knob prints one line when it stops (`knobs: tuned to 14060200 Hz`,
 To see everything a rigctld client sends, start maxibitx with
 `MAXIBITX_RIGCTL_TRACE=1` (the `init: Hamlib/rigctld listening` line
 says it's on); for TCI, `MAXIBITX_TCI_TRACE=1`, above.
+
+## Which thread is busy
+
+Every thread maxibitx starts names itself, so `htop` (with F2 Setup →
+Display options → **Show custom thread names**, and `H` to show
+threads), `top -H -p $(pgrep -x maxibitx)` or `ps -L -o tid,comm,pcpu
+-p $(pgrep -x maxibitx)` say which one is using the time:
+
+| Name | Thread |
+|---|---|
+| `maxibitx` | the main thread: start-up, then the idle loop |
+| `mx-audio` | the real-time audio thread (`sound.c`): receive, transmit, everything per block. Nearly all of maxibitx's CPU; real-time priority (htop's `RT`) |
+| `mx-key` | the key jack's edges (`key_input.c`), real-time priority 98 (htop's `-99`) |
+| `mx-tr` | the T/R sequence (`radio.c`) |
+| `mx-knobs` | the front-panel knobs |
+| `mx-codec-check` | the codec's start-up check; gone once it has decided |
+| `mx-capdump` | the SIGUSR1 raw-capture writer |
+| `mx-rigctld`, `mx-rigctl-cli` | rigctld's listener, and one per connected client |
+| `mx-tci-accept`, `mx-tci-svc`, `mx-tci-rd-N`, `mx-tci-wr-N` | TCI's listener, its service thread, and a reader and writer per client (N is the client's slot) |
+| `mx-hpsdr-cmd`, `mx-hpsdr-iq` | HPSDR's command reader and I/Q pacer |
+| `mx-iq-listen`, `mx-iq-pacer` | iq_stream's subscriber listener and pacer |
+| `mx-usb-rx`, `mx-usb-tx` | USB audio to the host (receive audio) and from it (transmit audio) |
+| `mx-cat` | the USB serial CAT port |
