@@ -526,7 +526,11 @@ skips it.
 **Spectrum and waterfall.** The trace shows the band around the dial,
 which is always at the centre; the waterfall below it shows the recent
 past, newest at the top. A click on either tunes there
-([Tuning](#tuning)).
+([Tuning](#tuning)). The shaded band behind the trace is what you
+hear: the CW filter when it is on, otherwise the 3 kHz the receiver
+passes on the selected side of the dial, above it in USB, DIGI and CW
+and below it in LSB and CWR. In DIGI that is the audio the digital-mode
+program gets, so a station outside it can't be decoded.
 
 **Decoded CW** (CW and CWR only): two lines of what maxibitx's CW
 decoder reads. Tap them to clear.
