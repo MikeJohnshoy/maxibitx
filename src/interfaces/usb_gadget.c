@@ -3,6 +3,7 @@
 // The USB gadget - UAC2 audio plus Kenwood CAT over CDC-ACM. See
 // usb_gadget.h for the design; the CAT half is the section at the bottom.
 
+#include "thread_name.h"
 #include "usb_gadget.h"
 #include "cw.h"
 #include "keyer.h"    // KS and KY below
@@ -490,6 +491,7 @@ static int uac_alsa_open_capture(void) {
  * real-time audio (usb_gadget_OS_setup.md §7).
  * --------------------------------------------------------------------- */
 static void *uac_writer_thread(void *arg) {
+  thread_name("mx-usb-rx");
   (void)arg;
 
   // err_streak drives the backoff below; host_was_draining logs state
@@ -629,6 +631,7 @@ static void *uac_writer_thread(void *arg) {
  * (usb_gadget_OS_setup.md §11), watching for a host that starts sending.
  * --------------------------------------------------------------------- */
 static void *uac_reader_thread(void *arg) {
+  thread_name("mx-usb-tx");
   (void)arg;
 
   unsigned err_streak = 0;
@@ -1360,6 +1363,7 @@ static void cat_set_raw(int fd) {
 }
 
 static void *cat_thread_fn(void *arg) {
+  thread_name("mx-cat");
   (void)arg;
   char buf[CAT_LINE_MAX];
   size_t buf_len = 0;
