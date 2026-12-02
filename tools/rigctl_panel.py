@@ -343,7 +343,10 @@ TX_RED = "#E5484D"
 DECODE_LINES = 2
 DECODE_KEEP = 2000                  # characters of decoded text kept on screen
 RIT_GREEN = "#7FE0A0"            # the RIT marker; XIT's is TX_RED
-PASSBAND_FILL = "#183447"        # the narrow filter's band behind the trace
+# What the receiver passes with the CW filter out: rx_audio.c's stage 1
+# keeps 0 to 3000 Hz on the selected side of the dial.
+SIDEBAND_PASSBAND_HZ = 3000
+PASSBAND_FILL = "#183447"        # the receiver's passband behind the trace
 PASSBAND_EDGE = "#4A7F99"        # its edges, and its bar on the scale
 
 
@@ -2473,20 +2476,26 @@ class Panel(tk.Tk):
                          tags="scale")
 
     def passband_hz(self):
-        """The CW filter's passband as offsets from the dial, (lo, hi), or
-        None when it is out of circuit (off, or any mode but CW and CWR):
-        its width, centred on the dial, where the demodulator puts a
-        station at the pitch (rx_audio.h), plus RIT."""
-        if not self.narrow_var.get() or self.mode not in ("CW", "CWR"):
+        """What the receiver passes, as offsets from the dial, (lo, hi), plus
+        RIT. With the CW filter in circuit (on, in CW or CWR), its width
+        centred on the dial, where the demodulator puts a station at the
+        pitch (rx_audio.h). Otherwise the 3 kHz stage 1 keeps on the
+        selected side: above the dial in USB, DIGI and CW, below it in LSB
+        and CWR."""
+        if self.narrow_var.get() and self.mode in ("CW", "CWR"):
+            try:
+                width = int(self.width_var.get())
+            except ValueError:
+                return None
+            return self.rit_hz - width / 2.0, self.rit_hz + width / 2.0
+        if self.mode is None:
             return None
-        try:
-            width = int(self.width_var.get())
-        except ValueError:
-            return None
-        return self.rit_hz - width / 2.0, self.rit_hz + width / 2.0
+        if self.mode in ("LSB", "CWR"):
+            return self.rit_hz - SIDEBAND_PASSBAND_HZ, self.rit_hz
+        return self.rit_hz, self.rit_hz + SIDEBAND_PASSBAND_HZ
 
     def draw_passband(self, w, span_hz, behind):
-        """The CW filter's passband: behind the trace (behind=True, drawn
+        """The receiver's passband: behind the trace (behind=True, drawn
         before it) a shaded band with edge lines, else a bar on the scale.
         Tagged "trace", so each frame draws it afresh."""
         band = self.passband_hz()
