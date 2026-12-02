@@ -21,6 +21,7 @@
 #include "cw_decoder.h" // u/U CWDECODE, l DECODEWPM, \get_cw_text below
 #include "sound.h"    // mic gain, TX power and the ALC reading - l/L below
 #include "tone_gen.h" // u/U TONE below
+#include "thread_name.h"
 #include "hw_settings.h" // tx_band_scales[] - dump_state TX ranges
 #include "si5351.h"     // l SIDRIVE
 #include "radio_hw.h"    // radio_hw_tx_permitted() - dump_state TX ranges; l/L LPF
@@ -979,6 +980,7 @@ static int handle_line(int fd, char *line)
 
 static void *client_thread(void *arg)
 {
+    thread_name("mx-rigctl-cli");
     int fd = (int)(intptr_t)arg;
 
     char buf[LINE_MAX_LEN];
@@ -1014,6 +1016,7 @@ static void *client_thread(void *arg)
 
 static void *accept_thread_fn(void *arg)
 {
+    thread_name("mx-rigctld");
     (void)arg;
     while (running) {
         struct sockaddr_in client_addr;
