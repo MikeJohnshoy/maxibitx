@@ -219,7 +219,8 @@ The screen, top to bottom:
   The text itself can't be dragged: a tap on it clears it. Against a
   maxibitx without the decoder the lines don't appear.
 - **By mode:** in CW, ten macro buttons; in USB/LSB, mic gain and the ALC
-  meter; in DIGI, a note that the digital-mode program has the audio.
+  meter; in DIGI, a note that the digital-mode program has the audio and
+  PTT, and the same ALC meter, since the program's level is the drive.
 - **Bottom row:** keyer type, WPM, the CW text field, Send and Stop,
   power, and Tune. Volume, power, WPM and mic gain are number boxes: an
   arrow steps volume by 2% (1 dB), power by 5%, WPM by 1 and mic gain by
