@@ -95,6 +95,25 @@ scripts run through `bash`, so neither needs its executable bit. Needs
 `x-terminal-emulator`, and `ss` and `pgrep`, which Raspberry Pi OS has.
 The icon is `data/maxibitx_launcher.png`.
 
+## `help_view.py`
+
+The control panel's help. The panel's **?** button shows the user
+manual, `docs/01_user_manual.md`, over its whole window: a top bar with
+Back, Contents, the section's name and Close; the manual's chapters and
+sections down the left, a tap on one jumping there (Contents hides them,
+giving the text the whole width); and the text, with a scroll bar, on
+the right. It reads the manual itself, so the help is always
+the manual as it is in the repository. It shows headings, paragraphs,
+lists, bold, code, links within the manual (Back returns from one),
+code blocks, tables (one line per row) and the screenshots at half
+size, and leaves out the manual's [TO BE COMPLETED] notes and any
+section with nothing else in it. Close keeps its place for next time.
+The text can't be dragged; the scroll bar scrolls it.
+
+The panel finds the manual in `../docs/` beside its own folder. Run
+from a copy without the repository's `docs` folder, the **?** button
+says so on the status line and the panel works without help.
+
 ## `lpf_sweep.py`
 
 Measures the sBitx's four low-pass filters through its own receiver. On
@@ -144,8 +163,8 @@ itself or anywhere on the network
 The screen, top to bottom:
 
 - **Top bar:** band menu, the frequency, mode (CW, CWR, USB, LSB, DIGI),
-  the RX/TX light, volume, and the settings gear. The band menu remembers the last
-  frequency used on each band.
+  the RX/TX light, volume, **?** for help, and the settings gear. The band
+  menu remembers the last frequency used on each band.
 - **RIT / XIT:** RIT or XIT picks which offset −100, −10, +10 and +100
   change; the value between them is that offset (tap it to clear it), and
   the group's title says where it puts you, e.g. `XIT · TX 14.057.000`.
