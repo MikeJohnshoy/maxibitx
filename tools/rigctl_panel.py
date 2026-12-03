@@ -162,6 +162,16 @@ except ImportError:
           file=sys.stderr)
     sys.exit(1)
 
+# The ? button's help (help_view.py) shows the user manual, from the
+# repository this file is in. Copied elsewhere without it, the panel runs
+# without help.
+try:
+    import help_view
+except ImportError:
+    help_view = None
+MANUAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "docs",
+                           "01_user_manual.md")
+
 CONFIG_PATH = os.path.expanduser("~/.maxibitx_panel.json")
 # Read when CONFIG_PATH doesn't exist yet, so a saved host/port carries
 # over from the minibitx panel's file.
@@ -684,6 +694,7 @@ def setup_style(root):
     s.configure("MuteOn.TLabel", foreground=AMBER, font=(ui, usz(10), "bold"))
     s.configure("Status.TLabel", foreground=MUTED, font=(ui, usz(10)))
     s.configure("PanelMuted.TLabel", background=PANEL, foreground=MUTED, font=(ui, usz(10)))
+    s.configure("Help.TButton", font=(ui, usz(16), "bold"))
     s.configure("PanelText.TLabel", background=PANEL, foreground=TEXT, font=(ui, usz(11)))
     # The decoded CW's scroll bar: wide enough for a finger, in the panel's
     # colours.
@@ -1308,6 +1319,7 @@ class Panel(tk.Tk):
         self.poll_stop = threading.Event()
         self.spectrum_running = False
         self.settings = None
+        self.help = None   # the help view, made on the first ? and kept
         self.connected_to = None
         self.connect_error = None
         self.want_connection = True
@@ -1434,7 +1446,9 @@ class Panel(tk.Tk):
         self.vol_caption.bind("<Button-1>", lambda e: self.send_mute(not self.muted))
         self.vol_spin = self.number_spin(vol, self.vol_var, 100, VOL_STEP, 3, self.on_volume_changed)
         self.vol_spin.grid(row=0, column=1)
-        GearButton(top, self.open_settings).grid(row=0, column=5, padx=(4, 0))
+        ttk.Button(top, text="?", width=2, style="Help.TButton",
+                   command=self.open_help).grid(row=0, column=5, padx=(4, 0))
+        GearButton(top, self.open_settings).grid(row=0, column=6, padx=(4, 0))
 
     def build_controls(self):
         row = ttk.Frame(self, padding=(6, 4, 6, 0))
@@ -1874,6 +1888,16 @@ class Panel(tk.Tk):
             self.settings.quit_note.configure(text=text)
 
     # ---- settings ----
+
+    def open_help(self):
+        """The user manual over the whole window (help_view.py). Made once,
+        then hidden and shown, so it opens where it was left."""
+        if self.help is None:
+            if help_view is None or not os.path.isfile(MANUAL_PATH):
+                self.say("help needs docs/01_user_manual.md from the maxibitx repository", 6)
+                return
+            self.help = help_view.HelpView(self, MANUAL_PATH, self.ui, usz)
+        self.help.show()
 
     def open_settings(self):
         if self.settings is None:
