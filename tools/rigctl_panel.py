@@ -150,6 +150,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -163,14 +164,16 @@ except ImportError:
     sys.exit(1)
 
 # The ? button's help (help_view.py) shows the user manual, from the
-# repository this file is in. Copied elsewhere without it, the panel runs
-# without help.
+# repository this file is in. A copy of the panel run without the
+# repository (on another computer) opens the manual on GitHub in the
+# computer's web browser instead.
 try:
     import help_view
 except ImportError:
     help_view = None
 MANUAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "docs",
                            "01_user_manual.md")
+MANUAL_URL = "https://github.com/MikeJohnshoy/maxibitx/blob/main/docs/01_user_manual.md"
 
 CONFIG_PATH = os.path.expanduser("~/.maxibitx_panel.json")
 # Read when CONFIG_PATH doesn't exist yet, so a saved host/port carries
@@ -1906,10 +1909,17 @@ class Panel(tk.Tk):
 
     def open_help(self):
         """The user manual over the whole window (help_view.py). Made once,
-        then hidden and shown, so it opens where it was left."""
+        then hidden and shown, so it opens where it was left. Without the
+        repository's manual (or help_view.py) beside this file, the manual
+        on GitHub in the web browser."""
         if self.help is None:
             if help_view is None or not os.path.isfile(MANUAL_PATH):
-                self.say("help needs docs/01_user_manual.md from the maxibitx repository", 6)
+                try:
+                    opened = webbrowser.open(MANUAL_URL)
+                except webbrowser.Error:
+                    opened = False
+                self.say("opening the manual on GitHub in your web browser" if opened
+                         else f"no browser to open the manual: {MANUAL_URL}", 8)
                 return
             self.help = help_view.HelpView(self, MANUAL_PATH, self.ui, usz)
         self.help.show()
