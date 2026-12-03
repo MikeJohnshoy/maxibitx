@@ -348,13 +348,68 @@ will see, in this order:
    `maxiBitx: radio hardware initialization complete, ready to serve!`
 
 A few lines can appear on a healthy start and need no action:
-`INA260 power monitor not responding, continuing without it` (it isn't
-read yet anyway); `uac: gadget still bound ... from a previous run -
-unbinding first`; and on a Pi without the USB gadget set up, lines
-saying the gadget is unavailable.
+`i2c: block write failed (addr 0x40 ...)` followed by `INA260 power
+monitor not responding, continuing without it` (it isn't read yet
+anyway); the two `using FFTW_ESTIMATE` lines; `uac: gadget still bound
+... from a previous run - unbinding first`; and on a Pi without the USB
+gadget set up, lines saying the gadget is unavailable.
 
-**[TO BE COMPLETED: paste a current start-up from your sBitx here, as a
-code block, to replace the list above or sit beside it.]**
+A complete start-up on an sBitx, from a fresh install with the USB
+gadget set up:
+
+```
+pi@maxibitx:~/maxibitx $ ./maxibitx
+Starting maxiBitx radio hardware and control interfaces ...
+init: data/hw_settings.ini found, reading calibration settings
+init: sbitx_version loaded from data/hw_settings.ini: SBITX_V3
+init: ext_ptt_delay_ms loaded from data/hw_settings.ini: 0 ms - on an sBitx, no settling time for an amplifier on EXT_PTT, only safe with nothing connected there
+init: key_debounce_ms loaded from data/hw_settings.ini: 3 ms
+init: tci_port loaded from data/hw_settings.ini: 50001
+init: tci_max_clients loaded from data/hw_settings.ini: 4
+init: si5351 reference calibration loaded from data/hw_settings.ini: 24999986 Hz (-0.56 ppm from nominal)
+init: codec_rate loaded from data/hw_settings.ini: 96027 Hz (+281 ppm from nominal)
+init: xtal_filter_center loaded from data/hw_settings.ini: 40012400 Hz
+init: bfo_freq loaded from data/hw_settings.ini: 40035000 Hz
+init: 9 TX band scale entries loaded from data/hw_settings.ini
+init: TX power limit 100% - each band's calibrated power; the limiter pulls back anything driven past it
+init: radio board: sBitx (DE, v2 or v3)
+sound: codec is card 1 ('audioinjectorpi')
+init: GPIO configured for the sBitx (DE, v2 or v3): T/R relay and EXT_PTT held low, LPFs off
+init: si5351 oscillator ready on I2C bus 22, clk1 (RX) at 40036407 Hz
+i2c: block write failed (addr 0x40, reg 0x00, len 2): No such device or address
+init: INA260 power monitor not responding, continuing without it
+LPF: selected pin 8 for 7030000 Hz
+init: RX VFO started, tuned to 7030000 Hz
+init: key ready - tip BCM 5, ring BCM 4, edge-timestamped, 3 ms debounce; paddles tip = dot, ring = dash
+init: keyer straight, 20 WPM - set with rigctld U KEYER / L KEYSPD or CAT KS
+rx_filter: using FFTW_ESTIMATE for its FFTW plan (RX_FILTER_N=4096)
+init: RX audio demod ready (CW pitch 700 Hz, narrow filter 300 Hz)
+init: mode DIGITAL (USB demodulation, narrow CW filter held out, PTT from the computer only)
+init: tuning knob on BCM 17/27, switch BCM 22
+init: volume knob on BCM 10/9, switch BCM 11
+init: knobs ready - tuning step 10 Hz (push for the next), volume push mutes
+init: Hamlib/rigctld listening on TCP 4532
+init: TCI server listening on TCP 50001, up to 4 clients
+init: HPSDR Protocol 1 listening on UDP 1024
+init: I/Q telemetry stream listening on UDP 4536
+init: USB gadget bound to UDC 'fe980000.usb' (UAC2 audio + ACM CAT)
+uac: UAC2Gadget playback PCM opened: hw:4,0 @ 48000 Hz, 16-bit, 1 ch
+uac: UAC2Gadget capture PCM opened: hw:4,0 @ 48000 Hz, 16-bit, 1 ch
+uac: USB audio stream ready — device name: 'sBitx Audio'
+cat: /dev/ttyGS0 opened
+init: CAT (Kenwood TS-480 subset) listening on /dev/ttyGS0
+sound: TX mutes RX capture with the line-input mute ('Line' LEFT)
+init: WM8731 audio codec configured
+sound: opened hw:1,0 capture @ 96000 Hz, period 1024, buffer 4096 (42.7 ms)
+sound: opened hw:1,0 playback @ 96000 Hz, period 1024, buffer 4096 (42.7 ms)
+tx_pipeline: using FFTW_ESTIMATE for its FFTW plan (TX_PIPELINE_N=2048)
+sound: TX IF placed from bfo_freq - xtal_filter_center = 22600 Hz, CW tone 700 Hz; clk1 trimmed -4 Hz for CW, +0 Hz for SSB
+sound: primed playback with 4096 frames of silence
+sound: running (hw:1,0)
+init: audio capture running (hw:1,0 @ 96000 Hz)
+codec: sampling clean (0.051)
+maxiBitx: radio hardware initialization complete, ready to serve!
+```
 
 Once it is running, the console shows **what happens to the radio**,
 one line each: tuning (`radio: tuned to 14060000 Hz`, or from a knob,
@@ -436,18 +491,9 @@ The Pi still boots to the desktop with nothing started.
 - If the repository moves, run the install again: the icon holds its
   full path.
 
-**[TO BE COMPLETED: check on the Pi - the icon on the desktop and in
-the menu, whether the file manager asks before running it the first
-time, the panel full screen over the terminal window, and that
-`--autostart` works with the desktop on Raspberry Pi OS Trixie.]**
-
-### Starting at boot without the desktop
-
-**[TO BE COMPLETED - placeholder for later:** a systemd service for
-maxibitx, for a radio run headless or only remotely: it starts with the
-Pi, before anyone logs in, from the repository folder, and restarts if
-it fails; its console goes to `journalctl -u maxibitx`. How to turn it
-off again, for running maxibitx by hand or from the icon.**]**
+Checked on Raspberry Pi OS Trixie: the icon appears on the desktop and
+in the menu, and `--autostart` turns starting with the desktop on and
+off.
 
 ### Stopping
 
@@ -544,7 +590,7 @@ it.
 - In CW: ten **macro buttons** ([§5](#macros)).
 - In USB and LSB: **MIC** gain and the **ALC** meter ([§6](#6-operating-ssb)).
 - In DIGI: a reminder that the digital-mode program has the audio and
-  PTT.
+  PTT, and the **ALC** bar ([§7](#setting-the-transmit-level)).
 
 **Bottom row.**
 
@@ -679,9 +725,6 @@ goes out without your call in it.
 
 The panel starts with a set suited to POTA. Two complete sets follow:
 type the fields into Fields and each button into Macros.
-
-**[TO BE COMPLETED: try both sets on the air and adjust them; add any
-exchange habits worth recommending.]**
 
 **A POTA activation.** Fields: `MYCALL` (your call), `PARK` (the park
 reference), `STATE` (your state or province).
@@ -898,38 +941,36 @@ the air with WSJT-X on Windows 11, including a two-way FT8 contact.
   unplug and replug the cable; [`06_api.md`](06_api.md#using-it-with-wsjt-x)
   has the details.
 
-**2. JTDX or WSJT-X Improved over TCI** (the network, no cable).
+**2. WSJT-X Improved or JTDX over TCI** (the network, no cable).
 Settings → Radio: Rig **TCI Client RX1**, with the Pi's address and
 `:50001` where the serial port would go; PTT method **CAT**; tick **Use
 TCI Audio**; mode **Data/Pkt**, so the program selects DIGI itself.
-
-**[TO BE COMPLETED: try this on the air and confirm the setting names
-and screens in current JTDX and WSJT-X Improved.]**
+Tested with WSJT-X Improved.
 
 **3. Any program through rigctld, with audio from the USB gadget.**
 Rig **Hamlib NET rigctl**, address the Pi's name or address with port
 4532 (or 127.0.0.1:4532 on the Pi itself), PTT method CAT; audio as in
-option 1.
+option 1. Tested with WSJT-X.
 
-**[TO BE COMPLETED: try this, and FLDigi's setup, and record the
-settings.]**
+**FLDigi** takes its audio over TCI: in its configuration, under
+Soundcard → Devices, select **TCI** and tick **Device supports full
+duplex**.
 
 ### Setting the transmit level
 
-In DIGI the radio has no audio gain of its own: the level is the
+In DIGI the radio has no audio gain of its own: the drive is the
 program's output (WSJT-X's **Pwr** slider) and the computer's own
-playback volume. A digital signal is a single steady tone, so up to
-the PWR limit the output power simply follows the audio level, and past
-it the transmitter holds it at the limit.
+playback volume. **PWR** on the panel sets the power, and the **ALC**
+bar in DIGI's row shows how far the transmitter is holding the
+program's audio back to it.
 
 - Set **PWR** on the panel to the power you want.
-- In WSJT-X, press **Tune**, and raise **Pwr** until your wattmeter
-  stops rising; then back it off a little. A level just below the limit
-  keeps the signal clean.
-
-**[TO BE COMPLETED: the panel shows the ALC meter only in USB and LSB.
-Decide whether DIGI's row should show it too, so the level can be set
-by ALC as on voice; then update this section.]**
+- WSJT-X's **Pwr** at 100% gives that full power: the audio arrives
+  above the limit and the limiter holds it there. A digital signal is a
+  single steady tone, so held at the limit it stays clean; ALC shows by
+  how much it is held.
+- Below the limit, the power follows the program's level instead: a
+  lower **Pwr** in WSJT-X gives less than PWR's power, and ALC reads 0.
 
 ### Your computer's clock
 
@@ -1000,8 +1041,7 @@ by default). Only the COM port is limited to one program.
   operating away from home, use a VPN into your home network rather
   than opening these ports to the internet.
 
-**[TO BE COMPLETED: how the panel behaves over Wi-Fi in practice, and
-from outside the home network over a VPN.]**
+On a home network the panel runs smoothly over Wi-Fi.
 
 ---
 
