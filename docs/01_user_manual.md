@@ -483,6 +483,7 @@ skips it.
   tap opens Settings.
 - **VOL:** the speaker volume, 0 to 100. Each arrow step is 2% (1 dB).
   Tap the word VOL to mute or unmute; it then reads MUTE in amber.
+- **?** opens this manual, inside the panel ([§10](#the-panels-help)).
 - **The gear** opens Settings.
 
 **RIT / XIT.**
@@ -1191,8 +1192,21 @@ The full list, and how to see everything a program sends, is in
 | Tap the decoded text | Clears it |
 | Scroll bar beside the decoded text, or the wheel over it | Scrolls back through it |
 | Return in the text box | Sends it |
+| ? in the top bar | This manual, inside the panel |
 | F11 | Full screen / window |
 | Escape | Leaves full screen |
+
+### The panel's help
+
+The **?** in the panel's top bar shows this manual over the panel's
+window: its chapters and sections down the left (tap one to go there;
+**Contents** hides and shows them), the text on the right with a scroll
+bar, **◀ Back** to return from a link, and **Close**, which keeps your
+place for next time. Tables
+appear as one line per row, and the screenshots at half size. Notes
+still to be completed are left out. The help needs the repository's
+`docs` folder beside `tools`, as on the Pi; a panel copied to another
+computer on its own says so and runs without it.
 
 ### The settings tabs
 
