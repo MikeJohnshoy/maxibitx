@@ -110,9 +110,10 @@ size, and leaves out the manual's [TO BE COMPLETED] notes and any
 section with nothing else in it. Close keeps its place for next time.
 The text can't be dragged; the scroll bar scrolls it.
 
-The panel finds the manual in `../docs/` beside its own folder. Run
-from a copy without the repository's `docs` folder, the **?** button
-says so on the status line and the panel works without help.
+The panel finds the manual in `../docs/` beside its own folder. A copy
+of the panel run without the repository (on another computer, say)
+opens the manual on GitHub in the computer's web browser instead; with
+no browser, the status line gives its address.
 
 ## `lpf_sweep.py`
 
