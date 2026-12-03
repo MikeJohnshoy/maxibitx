@@ -189,12 +189,16 @@ The screen, top to bottom:
   from dark blue at the floor through cyan and yellow to white at the
   top. A lower range makes weak signals tall and bright; a higher one
   keeps strong signals apart.
-- **Decoded CW:** in CW and CWR the waterfall is shorter, and two lines
-  under it show what maxibitx's CW decoder reads (`\get_cw_text`, polled
-  four times a second); the status line adds the speed it has learned
-  (`l DECODEWPM`). The text keeps rolling from one transmission to the
-  next. Tap the lines to clear them. Against a maxibitx without the decoder the lines
-  don't appear.
+- **Decoded CW:** in CW and CWR the waterfall is shorter, and three
+  lines under it show what maxibitx's CW decoder reads (`\get_cw_text`,
+  polled four times a second), wrapped between words; the status line
+  adds the speed it has learned (`l DECODEWPM`). The text keeps rolling
+  from one transmission to the next. The scroll bar at its right goes
+  back through the last 6,000 characters, about an hour at 20 WPM (the
+  wheel over the text works too); scrolled back, the view stays put
+  while new text arrives, and follows it again once scrolled to the end.
+  The text itself can't be dragged: a tap on it clears it. Against a
+  maxibitx without the decoder the lines don't appear.
 - **By mode:** in CW, ten macro buttons; in USB/LSB, mic gain and the ALC
   meter; in DIGI, a note that the digital-mode program has the audio.
 - **Bottom row:** keyer type, WPM, the CW text field, Send and Stop,
