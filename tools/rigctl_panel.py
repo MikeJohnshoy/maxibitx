@@ -340,8 +340,11 @@ AMBER = "#F4A93B"
 INK = "#1A1206"
 TRACE = "#8FD3F4"
 TX_RED = "#E5484D"
-DECODE_LINES = 2
-DECODE_KEEP = 2000                  # characters of decoded text kept on screen
+DECODE_LINES = 3
+DECODE_FONT_PT = 12
+# Characters of decoded text kept, to scroll back through: about an hour
+# of CW at 20 WPM. Trimmed only while the newest text is in view.
+DECODE_KEEP = 6000
 RIT_GREEN = "#7FE0A0"            # the RIT marker; XIT's is TX_RED
 # What the receiver passes with the CW filter out: rx_audio.c's stage 1
 # keeps 0 to 3000 Hz on the selected side of the dial.
@@ -682,6 +685,12 @@ def setup_style(root):
     s.configure("Status.TLabel", foreground=MUTED, font=(ui, usz(10)))
     s.configure("PanelMuted.TLabel", background=PANEL, foreground=MUTED, font=(ui, usz(10)))
     s.configure("PanelText.TLabel", background=PANEL, foreground=TEXT, font=(ui, usz(11)))
+    # The decoded CW's scroll bar: wide enough for a finger, in the panel's
+    # colours.
+    s.configure("Decode.Vertical.TScrollbar", background=TILE, troughcolor=PANEL,
+                bordercolor=PANEL, lightcolor=TILE, darkcolor=TILE, arrowcolor=MUTED,
+                arrowsize=18, gripcount=0)
+    s.map("Decode.Vertical.TScrollbar", background=[("active", TILE_HI)])
     s.configure("PanelName.TLabel", background=PANEL, foreground=TEXT, font=(ui, usz(11), "bold"))
     # The Status tab's interface states.
     s.configure("StateActive.TLabel", background=PANEL, foreground=RIT_GREEN,
@@ -1511,23 +1520,37 @@ class Panel(tk.Tk):
         self.canvas.bind("<Configure>", self.on_canvas_resized)
         self.canvas.bind("<Button-1>", self.on_spectrum_click)
 
-        # The CW decoder's text, under the waterfall in CW and CWR only.
-        self.decode_text = tk.Text(spec, height=DECODE_LINES, wrap="char", bg=PANEL, fg=TEXT,
-                                   font=(self.ui, usz(13)), relief="flat", bd=0,
-                                   highlightthickness=0, padx=6, pady=2, cursor="arrow",
+        # The CW decoder's text, under the waterfall in CW and CWR only, with
+        # a scroll bar beside it for what has scrolled out of view. The text
+        # itself takes only a tap, which clears it: it can't be dragged, so
+        # a tap is never taken for the start of a scroll. The wheel over it
+        # scrolls, as over any text.
+        self.decode_frame = tk.Frame(spec, bg=PANEL)
+        self.decode_frame.columnconfigure(0, weight=1)
+        self.decode_text = tk.Text(self.decode_frame, height=DECODE_LINES, wrap="word", bg=PANEL,
+                                   fg=TEXT, font=(self.ui, usz(DECODE_FONT_PT)), relief="flat",
+                                   bd=0, highlightthickness=0, padx=6, pady=2, cursor="arrow",
                                    takefocus=0)
+        self.decode_text.grid(row=0, column=0, sticky="nsew")
+        self.decode_scroll = ttk.Scrollbar(self.decode_frame, orient="vertical",
+                                           style="Decode.Vertical.TScrollbar",
+                                           command=self.decode_text.yview)
+        self.decode_scroll.grid(row=0, column=1, sticky="ns")
+        self.decode_text.configure(yscrollcommand=self.decode_scroll.set)
         self.decode_text.tag_configure("wpm", foreground=MUTED)
         self.decode_text.configure(state="disabled")
-        self.decode_text.bind("<Button-1>", lambda e: self.clear_decode())
+        self.decode_text.bind("<Button-1>", lambda e: (self.clear_decode(), "break")[1])
+        for seq in ("<B1-Motion>", "<Double-Button-1>", "<Triple-Button-1>"):
+            self.decode_text.bind(seq, lambda e: "break")
         self.decode_seq = 0
         self.decode_ok = True              # False on a maxibitx without the decoder
         self.status_wpm = 0
 
     def show_decode(self, on):
         if on and self.decode_ok:
-            self.decode_text.grid(row=2, column=0, sticky="ew", pady=(4, 0))
+            self.decode_frame.grid(row=2, column=0, sticky="ew", pady=(4, 0))
         else:
-            self.decode_text.grid_remove()
+            self.decode_frame.grid_remove()
 
     def clear_decode(self):
         self.decode_text.configure(state="normal")
@@ -1539,7 +1562,9 @@ class Panel(tk.Tk):
         length and the text, with '|' for each line break. The reply was
         stripped, so the length restores a trailing space. A line break
         (the end of a transmission, or a retune) is shown as a space, so
-        the two lines keep rolling instead of starting afresh."""
+        the lines keep rolling instead of starting afresh. With the newest
+        text in view, the view follows it; scrolled back, it stays put
+        until scrolled to the end again."""
         parts = reply.split(" ", 2)
         try:
             seq, length = int(parts[0]), int(parts[1])
@@ -1553,13 +1578,15 @@ class Panel(tk.Tk):
         t = self.decode_text
         if text.startswith(" ") and t.get("end-2c", "end-1c") in ("", " ", "\n"):
             text = text[1:]                # no space at the start, or after a space
+        following = t.yview()[1] >= 0.999
         t.configure(state="normal")
         if text:
             t.insert("end", text)
+        if following:
             excess = int(t.count("1.0", "end", "chars")[0]) - DECODE_KEEP
             if excess > 0:
                 t.delete("1.0", f"1.0 + {excess} chars")
-        t.see("end")
+            t.see("end")
         t.configure(state="disabled")
         if wpm is not None:
             self.status_wpm = wpm
