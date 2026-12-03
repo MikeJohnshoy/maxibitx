@@ -1637,10 +1637,18 @@ class Panel(tk.Tk):
         self.alc_label.grid(row=0, column=5, padx=(4, 0), ipady=10)
         self.mode_rows["voice"] = voice
 
+        # DIGI: the program's level is the drive, so its ALC shows here too.
         digi = ttk.Frame(holder)
-        ttk.Label(digi, text="DIGI: transmit audio and PTT come from the digital-mode program "
-                             "(WSJT-X, JTDX or a TCI client).",
-                  style="Muted.TLabel").grid(row=0, column=0, sticky="w", ipady=12)
+        digi.columnconfigure(2, weight=1)
+        ttk.Label(digi, text="DIGI: audio and PTT from the program",
+                  style="Muted.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 12))
+        ttk.Label(digi, text="ALC", style="Muted.TLabel").grid(row=0, column=1, padx=(0, 4))
+        self.digi_alc_bar = ttk.Progressbar(digi, orient="horizontal", mode="determinate",
+                                            maximum=ALC_METER_MAX_DB)
+        self.digi_alc_bar.grid(row=0, column=2, sticky="ew", ipady=8)
+        self.digi_alc_label = ttk.Label(digi, text="--", style="Readout.TLabel", width=7,
+                                        anchor="e")
+        self.digi_alc_label.grid(row=0, column=3, padx=(4, 0), ipady=10)
         self.mode_rows["digi"] = digi
 
     def build_bottom(self):
@@ -1717,6 +1725,13 @@ class Panel(tk.Tk):
     def refresh_macro_labels(self):
         for b, (lab_var, _t) in zip(self.macro_buttons, self.macro_vars):
             b.configure(text=lab_var.get() or "-")
+
+    def show_alc(self, db):
+        """ALC, in USB and LSB's row and in DIGI's."""
+        for bar, label in ((self.alc_bar, self.alc_label),
+                           (self.digi_alc_bar, self.digi_alc_label)):
+            bar.configure(value=min(db, ALC_METER_MAX_DB))
+            label.configure(text=f"{db:.1f} dB")
 
     def show_mode_row(self, mode_name):
         key = "cw" if mode_name in ("CW", "CWR") else ("voice" if mode_name in ("USB", "LSB")
@@ -1984,8 +1999,7 @@ class Panel(tk.Tk):
             self.apply_tx(ptt, tone)
             self.apply_float(r["l RFPOWER"], lambda v: self.show_value(
                 self.power_spin, self.power_var, str(round(v * 100))))
-            self.apply_float(r["l ALC"], lambda v: (self.alc_bar.configure(
-                value=min(v, ALC_METER_MAX_DB)), self.alc_label.configure(text=f"{v:.1f} dB")))
+            self.apply_float(r["l ALC"], self.show_alc)
             self.apply_int(r["u KEYER"], lambda v: self.keyer_var.set(KEYER_MODES[v])
                            if 0 <= v < len(KEYER_MODES) else None)
             if not self.wpm_focused:
