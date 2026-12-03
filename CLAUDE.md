@@ -62,6 +62,12 @@ change.
   Sans Narrow`. Fonts differ in line height (IBM Plex Sans Condensed is a
   third taller), so a layout checked in another font can fit there and
   run off the Pi's screen. Look at Settings too, not only the main screen.
+- `docs/01_user_manual.md` is also the panel's help: `tools/help_view.py`
+  renders it inside the panel. Keep it to the Markdown that renders:
+  `##`-`####` headings, paragraphs, `-` and numbered lists, `**bold**`,
+  `` `code` ``, links (only `#anchor` links within the manual are live),
+  fenced code blocks, tables, and `![...](images/...)` PNG screenshots.
+  Notes written `**[TO BE COMPLETED...]**` are left out of the help.
 - Say what was verified and how. "Bench-checked" and "confirmed on air"
   are different claims; only the operator can make the second.
 
