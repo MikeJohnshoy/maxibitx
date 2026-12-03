@@ -1244,9 +1244,10 @@ window: its chapters and sections down the left (tap one to go there;
 bar, **◀ Back** to return from a link, and **Close**, which keeps your
 place for next time. Tables
 appear as one line per row, and the screenshots at half size. Notes
-still to be completed are left out. The help needs the repository's
-`docs` folder beside `tools`, as on the Pi; a panel copied to another
-computer on its own says so and runs without it.
+still to be completed are left out. The help reads the manual from the
+repository's `docs` folder beside `tools`, as on the Pi. A panel copied
+to another computer on its own opens this manual on GitHub in that
+computer's web browser instead.
 
 ### The settings tabs
 
