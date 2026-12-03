@@ -532,8 +532,11 @@ passes on the selected side of the dial, above it in USB, DIGI and CW
 and below it in LSB and CWR. In DIGI that is the audio the digital-mode
 program gets, so a station outside it can't be decoded.
 
-**Decoded CW** (CW and CWR only): two lines of what maxibitx's CW
-decoder reads. Tap them to clear.
+**Decoded CW** (CW and CWR only): three lines of what maxibitx's CW
+decoder reads. The scroll bar at their right goes back through about
+the last hour; scrolled back, the text stays put while new text arrives,
+and follows it again once you scroll to the end. Tap the text to clear
+it.
 
 **The mode's own row.**
 
@@ -1186,6 +1189,7 @@ The full list, and how to see everything a program sends, is in
 | Tap the RIT/XIT value | Clears it |
 | Tap VOL | Mute / unmute |
 | Tap the decoded text | Clears it |
+| Scroll bar beside the decoded text, or the wheel over it | Scrolls back through it |
 | Return in the text box | Sends it |
 | F11 | Full screen / window |
 | Escape | Leaves full screen |
