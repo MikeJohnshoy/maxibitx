@@ -545,6 +545,8 @@ end.
 ### Tools
 
 - **`tools/rigctl_panel.py`**: the desktop control panel.
+- **`tools/help_view.py`**: the panel's help, showing the user manual
+  inside its window.
 - **`tools/tci_client.py`**: a standard-library TCI client for checking
   the TCI server from a laptop: the connection burst, commands, audio
   and I/Q capture, and a transmit tone.
