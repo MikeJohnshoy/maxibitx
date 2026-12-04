@@ -548,7 +548,7 @@ skips it.
 
 **Second row: how you listen.**
 
-- **MODE:** CW, CWR, USB, LSB, DIGI, chosen from a menu like the band's.
+- **Mode menu** (`CW`, under the band menu): CW, CWR, USB, LSB, DIGI.
   CWR is CW received on the other sideband, useful for getting away
   from interference; it transmits exactly as CW.
 - **CW FILTER**, below, then **SPAN** and **AGC** (see the status line,
@@ -861,7 +861,7 @@ on the key jack's ring line, so in USB and LSB **pressing the mic's PTT
 transmits**. The usual convention is **LSB below 10 MHz** (80, 60 and
 40 m) and **USB above** (20 m up), and **USB on 60 m** by regulation in
 many countries. maxibitx doesn't switch sideband by itself when you
-change band: choose it with the MODE menu.
+change band: choose it with the mode menu.
 
 **[TO BE COMPLETED: which microphones have been used with the sBitx
 under maxibitx, and how their PTT is wired.]**
