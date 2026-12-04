@@ -339,6 +339,9 @@ SMETER_SEGMENTS_DB = tuple(range(-48, 1, 6)) + (10, 20, 30, 40, 50, 60)
 
 # Mirrors radio.h's RIT_MAX_HZ.
 RIT_MAX_HZ = 9999
+# The most one tap of RIT/XIT's - or + moves the offset, whatever digit
+# is picked on the frequency.
+RIT_STEP_MAX_HZ = 1000
 
 # --- colours ---
 GROUND = "#0E1315"
@@ -1416,9 +1419,10 @@ class Panel(tk.Tk):
     # ---- layout ----
 
     def build_top(self):
+        # Row 1, the tuning cluster: band, frequency, RIT/XIT offset.
         top = ttk.Frame(self, padding=(6, 6, 6, 0))
         top.grid(row=0, column=0, sticky="ew")
-        top.columnconfigure(1, weight=1)
+        top.columnconfigure(3, weight=1)
         self.band_combo = ttk.Combobox(top, textvariable=self.band_var, width=5, state="readonly",
                                        values=[b[0] for b in BANDS], font=(self.ui, usz(13), "bold"))
         self.band_combo.grid(row=0, column=0, padx=(0, 8))
@@ -1429,74 +1433,79 @@ class Panel(tk.Tk):
                                         self.on_step_picked)
         self.freq_display.grid(row=0, column=0)
         ttk.Label(f, text="MHz", style="Muted.TLabel").grid(row=0, column=1, sticky="s", pady=(0, 6))
-        modes = ttk.Frame(top)
-        modes.grid(row=0, column=2, padx=4)
-        self.mode_buttons = []
-        for i, m in enumerate(MODES):
-            b = ttk.Radiobutton(modes, text=m, value=m, variable=self.mode_var, style="Toolbutton",
-                                width=-4, command=self.on_mode_changed)
-            b.grid(row=0, column=i)
-            self.mode_buttons.append(b)
+        # Where RIT or XIT puts you, under the frequency while one is set.
+        self.rit_where = tk.Label(f, text="", bg=GROUND, fg=RIT_GREEN, font=(self.ui, usz(10)),
+                                  bd=0, padx=0, pady=0)
+        self.rit_where.grid(row=1, column=0, sticky="w", padx=(4, 0))
+        rit = ttk.Frame(top)
+        rit.grid(row=0, column=2, padx=(10, 0))
+        ttk.Radiobutton(rit, text="RIT", value="RIT", variable=self.ritmode_var,
+                        style="Toolbutton", width=-3, command=self.show_rit).grid(row=0, column=0)
+        self.xit_button = ttk.Radiobutton(rit, text="XIT", value="XIT",
+                                          variable=self.ritmode_var, style="Toolbutton",
+                                          width=-3, command=self.show_rit)
+        self.xit_button.grid(row=0, column=1, padx=(1, 6))
+        # − and + step the offset by the digit picked on the frequency (the
+        # knob's step), at most RIT_STEP_MAX_HZ.
+        ttk.Button(rit, text="−", style="Step.TButton", width=-3,
+                   command=lambda: self.on_rit_step(-1)).grid(row=0, column=2)
+        self.rit_value = ttk.Button(rit, text="0 Hz", style="Value.TButton", width=-6,
+                                    command=lambda: self.send_offset(0))
+        self.rit_value.grid(row=0, column=3, padx=1, sticky="ns")
+        ttk.Button(rit, text="+", style="Step.TButton", width=-3,
+                   command=lambda: self.on_rit_step(1)).grid(row=0, column=4)
         self.rx_button = ttk.Button(top, text="OFF", style="Off.TButton", width=4,
                                     command=self.open_settings)
-        self.rx_button.grid(row=0, column=3, padx=4)
+        self.rx_button.grid(row=0, column=4, padx=4)
         vol = ttk.Frame(top)
-        vol.grid(row=0, column=4)
+        vol.grid(row=0, column=5)
         # Tap the caption to mute; it reads MUTE while muted.
-        self.vol_caption = ttk.Label(vol, text="VOL", style="Muted.TLabel", width=5, anchor="e",
+        self.vol_caption = ttk.Label(vol, text="VOL", style="Muted.TLabel", width=4, anchor="e",
                                      cursor="hand2")
         self.vol_caption.grid(row=0, column=0, padx=(0, 4))
         self.vol_caption.bind("<Button-1>", lambda e: self.send_mute(not self.muted))
         self.vol_spin = self.number_spin(vol, self.vol_var, 100, VOL_STEP, 3, self.on_volume_changed)
         self.vol_spin.grid(row=0, column=1)
         ttk.Button(top, text="?", width=2, style="Help.TButton",
-                   command=self.open_help).grid(row=0, column=5, padx=(4, 0))
-        GearButton(top, self.open_settings).grid(row=0, column=6, padx=(4, 0))
+                   command=self.open_help).grid(row=0, column=6, padx=(4, 0))
+        GearButton(top, self.open_settings).grid(row=0, column=7, padx=(4, 0))
 
     def build_controls(self):
-        row = ttk.Frame(self, padding=(6, 4, 6, 0))
+        # Row 2, how you listen: mode, the CW filter, span and AGC.
+        row = ttk.Frame(self, padding=(6, 2, 6, 0))
         row.grid(row=1, column=0, sticky="ew")
-        row.columnconfigure(1, weight=1)
-        rit = ttk.LabelFrame(row, text="RIT", padding=(3, 0, 3, 4))
-        rit.grid(row=0, column=0, sticky="nsw")
-        self.rit_frame = rit
-        ttk.Radiobutton(rit, text="RIT", value="RIT", variable=self.ritmode_var,
-                        style="Toolbutton", width=-3, command=self.show_rit).grid(row=0, column=0,
-                                                                                  padx=1)
-        self.xit_button = ttk.Radiobutton(rit, text="XIT", value="XIT",
-                                          variable=self.ritmode_var, style="Toolbutton",
-                                          width=-3, command=self.show_rit)
-        self.xit_button.grid(row=0, column=1, padx=1)
-        for i, (t, d) in enumerate((("−100", -100), ("−10", -10))):
-            ttk.Button(rit, text=t, style="Step.TButton", width=-4,
-                       command=lambda d=d: self.on_rit_step(d)).grid(row=0, column=2 + i, padx=1)
-        self.rit_value = ttk.Button(rit, text="0 Hz", style="Value.TButton", width=-7,
-                                    command=lambda: self.send_offset(0))
-        self.rit_value.grid(row=0, column=4, padx=1, sticky="ns")
-        for i, (t, d) in enumerate((("+10", 10), ("+100", 100))):
-            ttk.Button(rit, text=t, style="Step.TButton", width=-4,
-                       command=lambda d=d: self.on_rit_step(d)).grid(row=0, column=5 + i, padx=1)
+        row.columnconfigure(2, weight=1)
+        md = ttk.Frame(row)
+        md.grid(row=0, column=0, sticky="w")
+        ttk.Label(md, text="MODE", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 4))
+        self.mode_combo = ttk.Combobox(md, textvariable=self.mode_var, values=MODES, width=5,
+                                       state="readonly", font=(self.ui, usz(13), "bold"))
+        self.mode_combo.grid(row=0, column=1)
+        self.mode_combo.bind("<<ComboboxSelected>>", lambda e: self.on_mode_changed())
 
-        flt = ttk.LabelFrame(row, text="CW FILTER", padding=(4, 0, 4, 4))
-        flt.grid(row=0, column=1, sticky="nsew", padx=(75, 0))
-        self.filter_frame = flt
+        flt = ttk.Frame(row)
+        flt.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.filter_frame = ttk.Label(flt, text="CW FILTER", style="Muted.TLabel")
+        self.filter_frame.grid(row=0, column=0, padx=(0, 4))
         self.narrow_check = ttk.Checkbutton(flt, text="ON", variable=self.narrow_var,
                                             style="Toolbutton", width=-3,
                                             command=self.on_narrow_toggled)
-        self.narrow_check.grid(row=0, column=0, padx=(0, 4))
-        ttk.Label(flt, text="WIDTH", style="PanelMuted.TLabel").grid(row=0, column=1)
+        self.narrow_check.grid(row=0, column=1, padx=(0, 4))
+        ttk.Label(flt, text="WIDTH", style="Muted.TLabel").grid(row=0, column=2)
         self.width_combo = ttk.Combobox(flt, textvariable=self.width_var, values=CW_WIDTHS,
                                         width=3, state="readonly", font=(self.ui, usz(13)))
-        self.width_combo.grid(row=0, column=2, padx=(3, 4))
+        self.width_combo.grid(row=0, column=3, padx=(3, 4))
         self.width_combo.bind("<<ComboboxSelected>>", self.on_width_selected)
-        ttk.Label(flt, text="CENTER", style="PanelMuted.TLabel").grid(row=0, column=3)
+        ttk.Label(flt, text="CENTER", style="Muted.TLabel").grid(row=0, column=4)
         self.pitch_combo = ttk.Combobox(flt, textvariable=self.pitch_var, values=CW_PITCHES,
                                         width=4, state="readonly", font=(self.ui, usz(13)))
-        self.pitch_combo.grid(row=0, column=4, padx=(3, 4))
+        self.pitch_combo.grid(row=0, column=5, padx=(3, 4))
         self.pitch_combo.bind("<<ComboboxSelected>>", self.on_pitch_selected)
         self.spot_button = ttk.Button(flt, text="SPOT", style="Step.TButton", width=-5,
                                       command=self.on_spot)
-        self.spot_button.grid(row=0, column=5)
+        self.spot_button.grid(row=0, column=6)
+        self.listen_tail = ttk.Frame(row)    # SPAN and AGC: build_spectrum()
+        self.listen_tail.grid(row=0, column=3, sticky="e")
 
     def build_spectrum(self):
         spec = ttk.Frame(self, padding=(6, 6, 6, 0))
@@ -1506,14 +1515,15 @@ class Panel(tk.Tk):
         bar = ttk.Frame(spec)
         bar.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         bar.columnconfigure(4, weight=1)
-        ttk.Label(bar, text="SPAN", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 4))
-        self.span_combo = ttk.Combobox(bar, textvariable=self.span_var, width=6, state="readonly",
+        tail = self.listen_tail
+        ttk.Label(tail, text="SPAN", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 4))
+        self.span_combo = ttk.Combobox(tail, textvariable=self.span_var, width=6, state="readonly",
                                        values=[self.span_label(h) for h in SPECTRUM_SPAN_CHOICES_HZ],
                                        font=(self.ui, usz(12), "bold"))
         self.span_combo.grid(row=0, column=1)
         self.span_combo.bind("<<ComboboxSelected>>", lambda e: self.clear_waterfall())
-        ttk.Label(bar, text="AGC", style="Muted.TLabel").grid(row=0, column=2, padx=(10, 4))
-        self.agc_combo = ttk.Combobox(bar, textvariable=self.agc_var, width=6, state="readonly",
+        ttk.Label(tail, text="AGC", style="Muted.TLabel").grid(row=0, column=2, padx=(10, 4))
+        self.agc_combo = ttk.Combobox(tail, textvariable=self.agc_var, width=6, state="readonly",
                                       values=[name for name, _ in AGC_SPEEDS],
                                       font=(self.ui, usz(12), "bold"))
         self.agc_combo.grid(row=0, column=3)
@@ -1719,7 +1729,7 @@ class Panel(tk.Tk):
     def block_wheel_on_values(self):
         """The wheel over a menu or a number box does nothing, so a scroll
         meant for the frequency can't change a setting on the way past."""
-        for w in (self.band_combo, self.width_combo, self.pitch_combo,
+        for w in (self.band_combo, self.mode_combo, self.width_combo, self.pitch_combo,
                   self.span_combo, self.keyer_combo, self.vol_spin, self.power_spin,
                   self.micgain_spin, self.wpm_spin):
             for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -1749,12 +1759,13 @@ class Panel(tk.Tk):
         for w in (self.cw_entry, self.send_button, self.stop_button, self.spot_button):
             w.state(cw_state)
         # The radio holds the CW filter out of circuit but in CW and CWR,
-        # whatever it is set to; the controls say so rather than look live.
+        # whatever it is set to; its controls grey out and its label dims
+        # rather than look live.
         gated = key != "cw"
         self.narrow_check.state(["disabled"] if gated else ["!disabled"])
         for combo in (self.width_combo, self.pitch_combo):
             combo.configure(state="disabled" if gated else "readonly")
-        self.filter_frame.configure(text="CW FILTER - CW and CWR only" if gated else "CW FILTER")
+        self.filter_frame.configure(foreground=DIM if gated else MUTED)
         self.canvas.configure(cursor="crosshair" if mode_name in CLICK_STEP_HZ else "")
 
     # ---- status line ----
@@ -2093,15 +2104,16 @@ class Panel(tk.Tk):
         self.show_rit()
 
     def show_rit(self):
-        """The value shows the offset RIT or XIT selects; the group's title
-        says where that puts the receiver or the transmitter."""
+        """The value shows the offset RIT or XIT selects; the line under the
+        frequency says where it puts the receiver (green) or the
+        transmitter (red), and is empty with no offset."""
         xit = self.ritmode_var.get() == "XIT"
         hz = self.xit_hz if xit else self.rit_hz
         self.rit_value.configure(text=f"{hz:+d} Hz" if hz else "0 Hz")
-        title = "XIT" if xit else "RIT"
+        where = ""
         if hz and self.current_freq_hz:
-            title += f"  ·  {'TX' if xit else 'RX'} {dotted_hz(self.current_freq_hz + hz)}"
-        self.rit_frame.configure(text=title)
+            where = f"{'TX' if xit else 'RX'} {dotted_hz(self.current_freq_hz + hz)}"
+        self.rit_where.configure(text=where, fg=TX_RED if xit else RIT_GREEN)
 
     def apply_mode(self, reply):
         # "m" answers two lines, the mode and a passband; only the first
@@ -2236,7 +2248,8 @@ class Panel(tk.Tk):
         self.show_mode_row(name)
         self.query_async(f"M {'DIGITAL' if name == 'DIGI' else name} 2400")
 
-    def on_rit_step(self, delta):
+    def on_rit_step(self, sign):
+        delta = sign * min(self.freq_display.step, RIT_STEP_MAX_HZ)
         if self.ritmode_var.get() == "XIT":
             self.send_xit(self.xit_hz + delta)
         else:
