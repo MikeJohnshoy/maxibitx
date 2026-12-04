@@ -177,7 +177,7 @@ The screen, top to bottom:
   transmitting. The display stays centred on the dial, so a signal
   doesn't move when either does. An offset past the span shows as an
   arrow at that edge. Retuning clears both.
-- **Second row, how you listen:** MODE (CW, CWR, USB, LSB, DIGI, a menu
+- **Second row, how you listen:** the mode menu (CW, CWR, USB, LSB, DIGI, a menu
   like the band's), the CW filter, then SPAN and AGC (below).
   **CW FILTER:** the CW filter on or off, its width and its centre (the
   CW pitch). It is in circuit only in CW and CWR: in USB, LSB and DIGI the
