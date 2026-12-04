@@ -538,8 +538,9 @@ skips it.
   (the same step as the knob), at most 1 kHz a tap: pick the 10 Hz digit
   for 10 Hz steps, the 100 Hz digit for 100 Hz steps.
 - The box between them shows the offset; tap it to clear it.
-- While an offset is set, a line under the frequency says where it puts
-  you: green `RX 14.058.120` for RIT, red `TX 14.057.000` for XIT.
+- Under the frequency, each offset that is set says where it puts you,
+  whichever one is selected: green `RX 14.058.120` for RIT, then red
+  `TX 14.057.000` for XIT beside it.
 - On the spectrum, a green marker shows where RIT has the receiver
   listening, and a red `TX` marker where XIT will transmit (solid while
   transmitting). An offset beyond the display's span shows as an arrow
