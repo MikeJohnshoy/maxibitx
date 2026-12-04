@@ -516,15 +516,13 @@ skips it.
 
 ### The main screen, row by row
 
-**Top bar.**
+**Top row: where you are.**
 
 - **Band menu** (`20 m`): picks a band. Each band remembers the last
   frequency you used on it; the first time, it starts near the bottom
   of the band's CW segment.
 - **The frequency.** See [Tuning](#tuning) below.
-- **Mode:** CW, CWR, USB, LSB, DIGI. CWR is CW received on the other
-  sideband, useful for getting away from interference; it transmits
-  exactly as CW.
+- **RIT / XIT**, below.
 - **RX / TX** shows whether the radio is receiving or transmitting. A
   tap opens Settings.
 - **VOL:** the speaker volume, 0 to 100. Each arrow step is 2% (1 dB).
@@ -532,19 +530,29 @@ skips it.
 - **?** opens this manual, inside the panel ([§10](#the-panels-help)).
 - **The gear** opens Settings.
 
-**RIT / XIT.**
+**RIT / XIT** (beside the frequency).
 
 - **RIT** moves only the receiver; **XIT** moves only the transmitter.
-  Choose one with its button, then −100, −10, +10 and +100 change that
-  offset in hertz, up to ±9999 Hz.
-- The box between the buttons shows the offset; tap it to clear it.
-- The group's title says where the offset puts you, for example
-  `XIT · TX 14.057.000`.
+  Choose one with its button, then **−** and **+** change that offset,
+  up to ±9999 Hz. They step by the digit you've picked on the frequency
+  (the same step as the knob), at most 1 kHz a tap: pick the 10 Hz digit
+  for 10 Hz steps, the 100 Hz digit for 100 Hz steps.
+- The box between them shows the offset; tap it to clear it.
+- While an offset is set, a line under the frequency says where it puts
+  you: green `RX 14.058.120` for RIT, red `TX 14.057.000` for XIT.
 - On the spectrum, a green marker shows where RIT has the receiver
   listening, and a red `TX` marker where XIT will transmit (solid while
   transmitting). An offset beyond the display's span shows as an arrow
   at that edge.
 - Any retune clears both.
+
+**Second row: how you listen.**
+
+- **MODE:** CW, CWR, USB, LSB, DIGI, chosen from a menu like the band's.
+  CWR is CW received on the other sideband, useful for getting away
+  from interference; it transmits exactly as CW.
+- **CW FILTER**, below, then **SPAN** and **AGC** (see the status line,
+  further down).
 
 **CW FILTER.**
 
@@ -553,18 +561,19 @@ skips it.
 - The pitch is also the sidetone you hear and the tone a station is
   heard at when you are zero-beat with it.
 - The filter works in CW and CWR only. In USB, LSB and DIGI the
-  controls grey out and the radio holds the filter out; your setting
-  comes back when you return to CW.
+  controls grey out, the label dims, and the radio holds the filter out;
+  your setting comes back when you return to CW.
 - While it is on, a shaded band on the spectrum shows what it passes.
 - **SPOT** zero-beats you on a CW station
   ([§5](#finding-and-answering-a-station)).
 
-**Spectrum bar.**
+**SPAN, AGC and the status line.**
 
-- **SPAN**: 5, 10 or 25 kHz across. Narrower spans show finer detail.
-- **AGC**: FAST, MED or SLOW, for the current mode
+- **SPAN** (end of the second row): 5, 10 or 25 kHz across. Narrower
+  spans show finer detail.
+- **AGC** (beside it): FAST, MED or SLOW, for the current mode
   ([§5](#agc), [§6](#agc-for-voice)).
-- A status line: the strongest signal (peak) and the noise level on the
+- Above the spectrum, a status line: the strongest signal (peak) and the noise level on the
   display, plus the decoder's speed in CW, and short messages from the
   panel.
 - **SIGNAL**: the S-meter. It is a relative reading, not calibrated
@@ -852,7 +861,7 @@ on the key jack's ring line, so in USB and LSB **pressing the mic's PTT
 transmits**. The usual convention is **LSB below 10 MHz** (80, 60 and
 40 m) and **USB above** (20 m up), and **USB on 60 m** by regulation in
 many countries. maxibitx doesn't switch sideband by itself when you
-change band: choose it with the mode buttons.
+change band: choose it with the MODE menu.
 
 **[TO BE COMPLETED: which microphones have been used with the sBitx
 under maxibitx, and how their PTT is wired.]**
