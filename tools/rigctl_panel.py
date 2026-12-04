@@ -1475,12 +1475,11 @@ class Panel(tk.Tk):
         row = ttk.Frame(self, padding=(6, 2, 6, 0))
         row.grid(row=1, column=0, sticky="ew")
         row.columnconfigure(2, weight=1)
-        md = ttk.Frame(row)
-        md.grid(row=0, column=0, sticky="w")
-        ttk.Label(md, text="MODE", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 4))
-        self.mode_combo = ttk.Combobox(md, textvariable=self.mode_var, values=MODES, width=5,
+        # The mode menu, unlabelled like the band menu above it, so the two
+        # line up on the left edge.
+        self.mode_combo = ttk.Combobox(row, textvariable=self.mode_var, values=MODES, width=5,
                                        state="readonly", font=(self.ui, usz(13), "bold"))
-        self.mode_combo.grid(row=0, column=1)
+        self.mode_combo.grid(row=0, column=0, sticky="w")
         self.mode_combo.bind("<<ComboboxSelected>>", lambda e: self.on_mode_changed())
 
         flt = ttk.Frame(row)
