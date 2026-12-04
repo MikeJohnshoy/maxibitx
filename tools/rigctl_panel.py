@@ -1433,10 +1433,15 @@ class Panel(tk.Tk):
                                         self.on_step_picked)
         self.freq_display.grid(row=0, column=0)
         ttk.Label(f, text="MHz", style="Muted.TLabel").grid(row=0, column=1, sticky="s", pady=(0, 6))
-        # Where RIT or XIT puts you, under the frequency while one is set.
-        self.rit_where = tk.Label(f, text="", bg=GROUND, fg=RIT_GREEN, font=(self.ui, usz(10)),
-                                  bd=0, padx=0, pady=0)
-        self.rit_where.grid(row=1, column=0, sticky="w", padx=(4, 0))
+        # Where RIT and XIT put you, under the frequency while either is set.
+        where = tk.Frame(f, bg=GROUND)
+        where.grid(row=1, column=0, columnspan=2, sticky="w", padx=(4, 0))
+        self.rit_where = tk.Label(where, text="", bg=GROUND, fg=RIT_GREEN,
+                                  font=(self.ui, usz(10)), bd=0, padx=0, pady=0)
+        self.rit_where.grid(row=0, column=0)
+        self.xit_where = tk.Label(where, text="", bg=GROUND, fg=TX_RED,
+                                  font=(self.ui, usz(10)), bd=0, padx=0, pady=0)
+        self.xit_where.grid(row=0, column=1, padx=(10, 0))
         rit = ttk.Frame(top)
         rit.grid(row=0, column=2, padx=(10, 0))
         ttk.Radiobutton(rit, text="RIT", value="RIT", variable=self.ritmode_var,
@@ -2103,16 +2108,18 @@ class Panel(tk.Tk):
         self.show_rit()
 
     def show_rit(self):
-        """The value shows the offset RIT or XIT selects; the line under the
-        frequency says where it puts the receiver (green) or the
-        transmitter (red), and is empty with no offset."""
+        """The value shows the offset RIT or XIT selects. The line under the
+        frequency shows where each offset that is set puts you, whichever
+        is selected: the receiver in green (RX), then the transmitter in
+        red (TX); either is empty with no offset."""
         xit = self.ritmode_var.get() == "XIT"
         hz = self.xit_hz if xit else self.rit_hz
         self.rit_value.configure(text=f"{hz:+d} Hz" if hz else "0 Hz")
-        where = ""
-        if hz and self.current_freq_hz:
-            where = f"{'TX' if xit else 'RX'} {dotted_hz(self.current_freq_hz + hz)}"
-        self.rit_where.configure(text=where, fg=TX_RED if xit else RIT_GREEN)
+        f = self.current_freq_hz
+        self.rit_where.configure(text=f"RX {dotted_hz(f + self.rit_hz)}"
+                                 if self.rit_hz and f else "")
+        self.xit_where.configure(text=f"TX {dotted_hz(f + self.xit_hz)}"
+                                 if self.xit_hz and f else "")
 
     def apply_mode(self, reply):
         # "m" answers two lines, the mode and a passband; only the first
