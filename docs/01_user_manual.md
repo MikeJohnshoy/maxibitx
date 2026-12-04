@@ -974,13 +974,15 @@ playback volume. **PWR** on the panel sets the power, and the **ALC**
 bar in DIGI's row shows how far the transmitter is holding the
 program's audio back to it.
 
-- Set **PWR** on the panel to the power you want.
-- WSJT-X's **Pwr** at 100% gives that full power: the audio arrives
-  above the limit and the limiter holds it there. A digital signal is a
-  single steady tone, so held at the limit it stays clean; ALC shows by
-  how much it is held.
-- Below the limit, the power follows the program's level instead: a
-  lower **Pwr** in WSJT-X gives less than PWR's power, and ALC reads 0.
+- Leave WSJT-X's **Pwr** at 100% (with the computer's playback volume
+  for the radio at 100%). Its audio then reaches the radio at about full
+  scale, which is the band's calibrated power at PWR 100%: ALC reads 0.
+- Set the power with **PWR** on the panel. Below 100% the limiter holds
+  the audio down to it, cleanly, since a digital signal is one steady
+  tone, and ALC shows by how much: about 1.2 dB at PWR 75% and 3 dB at
+  50% (measured on an sBitx: 1.1 and 2.9 dB).
+- A lower **Pwr** in WSJT-X works too, but then the power follows the
+  program's level rather than PWR, and ALC reads 0.
 
 ### Your computer's clock
 
