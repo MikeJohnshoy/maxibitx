@@ -168,9 +168,10 @@ The screen, top to bottom:
   menu remembers the last frequency used on each band.
 - **RIT / XIT:** RIT or XIT picks which offset − and + change; they step
   by the digit picked on the frequency (the knob's step), at most 1 kHz
-  a tap. The value between them is that offset (tap it to clear it), and
-  while one is set a line under the frequency says where it puts you,
-  green `RX 14.058.120` for RIT or red `TX 14.057.000` for XIT. RIT
+  a tap. The value between them is that offset (tap it to clear it).
+  Under the frequency, each offset that is set says where it puts you,
+  whichever is selected: green `RX 14.058.120` for RIT, then red
+  `TX 14.057.000` for XIT beside it. RIT
   moves only the receiver, XIT only the transmitter. A green marker
   on the spectrum, scale and waterfall shows where RIT has the receiver
   listening, a red `TX` marker where XIT will transmit, solid while
