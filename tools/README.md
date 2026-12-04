@@ -163,31 +163,35 @@ itself or anywhere on the network
 
 The screen, top to bottom:
 
-- **Top bar:** band menu, the frequency, mode (CW, CWR, USB, LSB, DIGI),
-  the RX/TX light, volume, **?** for help, and the settings gear. The band
+- **Top row, where you are:** band menu, the frequency, RIT/XIT, the
+  RX/TX light, volume, **?** for help, and the settings gear. The band
   menu remembers the last frequency used on each band.
-- **RIT / XIT:** RIT or XIT picks which offset −100, −10, +10 and +100
-  change; the value between them is that offset (tap it to clear it), and
-  the group's title says where it puts you, e.g. `XIT · TX 14.057.000`.
-  RIT moves only the receiver, XIT only the transmitter. A green marker
+- **RIT / XIT:** RIT or XIT picks which offset − and + change; they step
+  by the digit picked on the frequency (the knob's step), at most 1 kHz
+  a tap. The value between them is that offset (tap it to clear it), and
+  while one is set a line under the frequency says where it puts you,
+  green `RX 14.058.120` for RIT or red `TX 14.057.000` for XIT. RIT
+  moves only the receiver, XIT only the transmitter. A green marker
   on the spectrum, scale and waterfall shows where RIT has the receiver
   listening, a red `TX` marker where XIT will transmit, solid while
   transmitting. The display stays centred on the dial, so a signal
   doesn't move when either does. An offset past the span shows as an
   arrow at that edge. Retuning clears both.
+- **Second row, how you listen:** MODE (CW, CWR, USB, LSB, DIGI, a menu
+  like the band's), the CW filter, then SPAN and AGC (below).
   **CW FILTER:** the CW filter on or off, its width and its centre (the
   CW pitch). It is in circuit only in CW and CWR: in USB, LSB and DIGI the
   radio holds it out whatever it is set to, the controls grey out and the
-  group says so, and the setting comes back with CW. A shaded band
+  label dims, and the setting comes back with CW. A shaded band
   behind the trace and a bar on the scale show what the receiver
   passes, moved with RIT: with the CW filter on, its width, centred on
   the dial; otherwise the 3 kHz the demodulator keeps on the selected
   side (`rx_audio.c`'s stage 1), above the dial in USB, DIGI and CW,
   below it in LSB and CWR. In DIGI that is the audio WSJT-X gets.
-- **Spectrum:** span (5, 10 or 25 kHz), the AGC (fast, medium or slow:
+- **Spectrum:** span (5, 10 or 25 kHz) and the AGC (fast, medium or slow:
   maxibitx keeps one for CW and CWR, one for USB and LSB and one for
-  DIGI, so the menu shows the current mode's), a status line, the S-meter, then
-  the trace, a frequency scale and the waterfall under it. The FFT is
+  DIGI, so the menu shows the current mode's), at the end of the second
+  row; a status line and the S-meter; then the trace, a frequency scale and the waterfall under it. The FFT is
   longer at the narrower spans (bins of 23, 11.7 and 5.9 Hz at 25, 10
   and 5 kHz), so a narrow span resolves finer - a CW signal's keying
   sidebands, two stations 20 Hz apart, FT8's tones in the waterfall -
