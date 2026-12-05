@@ -1,8 +1,11 @@
 # Receive noise blanker: a design study
 
-Status: **proposed — a study, nothing built.** §13 is a recommendation and an
-order of work, and §14 lists the decisions wanted. No code until those are
-taken.
+Status: **proposed — a study, nothing built.** §14 is a recommendation and an
+order of work, and §15 lists the decisions wanted. No code until those are
+taken. §1–§9 are the study as first written. §10 was added after real static
+crashes on 40 m beat the first design. It replaces that design's step test
+with a wideband test, and where §10 and an earlier section differ, §10 is
+the decision.
 
 Written to answer, before any code exists, the request as stated:
 
@@ -19,6 +22,26 @@ as predictions. The bench is a model, not the radio: §5 says what it leaves
 out.
 
 ## 1. The answer in brief
+
+**Revised after real static on 40 m (§10).** The static crashes recorded
+there are 2–5 ms blocks of dense noise across the whole 27 kHz. The first
+design, `mx`, missed them: its step test judged every part of each block
+"too slow". The design is now `wb`. It asks whether 6 of 8 slices of the
+band jumped together; a crash or an impulse raises them all at once, while
+a station raises only its own few kHz.
+
+- **On the four real crashes,** the loudest millisecond near the dial was
+  27–35 dB over the median millisecond. `wb` brought it down to 10–20 dB,
+  WDSP's `anb` to 17–25 dB, and `mx` left it at 27–34 dB.
+- **On the bench,** `wb` matched `mx` on impulses and left keyed CW with
+  1 and 5 ms edges and voice untouched.
+- **Its costs:** it blanks a little more per impulse, and it blanks the key
+  click of a very strong, hard-keyed station.
+- **Simpler and quicker:** it needs a delay of about 0.5 ms, not 3.1 ms.
+- **The cut-out moves to 50%.**
+
+The rest of this section is the first round's answer, and still holds
+except where §10 says otherwise.
 
 **Worth building, and cheap.** An impulse reaches maxibitx's 96 kHz I/Q as a
 pulse 0.04 ms wide at −6 dB and 0.22 ms at −20 dB, because only the crystal
@@ -230,9 +253,13 @@ as `sound.c` does and reports, for each blanker:
 - How much it took out of the 3 kHz around the dial.
 
 That is the way to check these numbers against a real noisy band before
-any code is written (§13).
+any code is written (§14).
 
-## 6. The proposed design, `mx`
+## 6. The first proposed design, `mx`
+
+§10.6 revises this design: the wideband test replaces the step test and the
+width limit. Placement, the gate's shape, the fill, the cut-out's working
+and the hold while transmitting are kept.
 
 Per sample, on the I/Q after the anti-alias filter:
 
@@ -408,7 +435,7 @@ Linrad's way around the second is in §9.
 On 120 a second impulses at 40 dB, the floor stayed within +0.5 to +1.2 dB
 for thresholds from 12 to 24 dB, with 3 to 6% blanked. The voice clips are
 rare at every threshold and vary from run to run. **The threshold isn't
-critical**, so the operator needs an on/off control, not a knob (§11).
+critical**, so the operator needs an on/off control, not a knob (§12).
 
 ## 8. The duty-cycle cut-out
 
@@ -437,16 +464,16 @@ removed most of the noise:
 **What the cut-out is still for.** It guards against something the step
 test and the width limit misjudge as impulses at a high rate: a pulsed
 signal, or a fault. At 35% blanked the wanted carrier is 3.7 dB down, and
-the rest of it is spread into gating sidebands. Past that point, blanking is unlikely to be the
-better choice. So the proposal is:
+the rest of it is spread into gating sidebands. Past that point, blanking
+is unlikely to be the better choice. So the proposal was:
 
 - stand aside above 35%, and come back below 25%;
 - say so on the console;
 - show the blanked share in the panel, so the operator sees what it is
   doing.
 
-The 35% is a judgment the bench supports but can't prove. §13's captures
-should check it.
+The 35% is a judgment the bench supports but can't prove. With `wb`,
+which blanks more per impulse, it becomes 50% (§10.6).
 
 ## 9. Subtraction: the better answer near strong signals
 
@@ -504,7 +531,176 @@ The bench's `sub` does the fitting part:
   predict: a carrier is predictable, an impulse isn't. Neither is benched
   here.
 
-## 10. Where in maxibitx
+## 10. Real static on 40 m, and the wideband test
+
+The first real check of §14's step 1. On 5 December 2026, 40 m had short
+static crashes 10 seconds or more apart. Single one-second captures missed
+them, so captures were requested every half second for two minutes. Four
+caught a crash: `maxibitx_capture_20261205_073645`, `_073736`, `_073828`
+and `_073852`.
+
+### 10.1 What a crash is
+
+![The four 40 m crashes, and what each blanker zeroed](rx_noise_blanker_40m_crashes.png)
+
+Drawn by `nb_bench.py --wav --plot` from the four captures.
+
+- **A block, not a click.** Each crash is a block 2–5 ms long. Through it
+  the level sits 10–25 dB over the noise, with peaks of 22–31 dB, and it
+  builds up over 0.3–1 ms. It isn't the isolated 31 µs click §3 describes.
+- **Across the whole band at once.** In three of the crashes, every 4 kHz
+  slice of the 27 kHz rose by 12–26 dB at the same moment. In the smallest,
+  by 6–18 dB.
+- **Loud near the dial.** In the 3 kHz there, the loudest millisecond of
+  each crash stood 27–35 dB over the median millisecond.
+
+### 10.2 Why `mx` missed them
+
+- **The step test failed.** Inside a block, the level keeps crossing the
+  threshold. Each crossing is short, 0.01–0.1 ms, and its peak is 18–25 dB
+  over the background. But it is only 2–14 dB over the 0.3 ms average,
+  which the block has already raised, and the step test asks for 12 dB. So
+  each crossing was judged "too slow". One crossing passed in each of
+  three crashes, and none in the fourth.
+- **The width limit never came into it.** No single crossing lasted
+  anywhere near 3 ms.
+- **The assumption was wrong for this noise.** The step test was built for
+  isolated clicks that rise in 31 µs.
+- **`anb` did better, but not well.** It blanks every crossing over 8 times
+  its average. That covered 0.7–3.8 ms of each crash, but left the parts of
+  the block under the threshold.
+
+### 10.3 The wideband test, `wb`
+
+What separates a crash from a station is bandwidth, not rise time. A crash
+or an impulse raises the whole 27 kHz at once. A station raises its own few
+kHz, and its keying clicks a few kHz either side.
+
+`wb` in the bench:
+
+1. **Frames.** A 64-point FFT with a Blackman-Harris window every 16
+   samples: 0.67 ms frames every 0.17 ms.
+2. **Bands.** The bins are summed into 8 bands of 3.4 kHz across the
+   crystal filter's ±13.6 kHz. Each band has its own 50 ms background.
+3. **Start.** A frame starts blanking when 6 of the 8 bands stand 10 dB
+   over their backgrounds.
+4. **Continue.** Blanking goes on while 6 stay 4 dB over, for at most
+   10 ms. A wideband event longer than that isn't blanked any further.
+5. **The backgrounds.** Blanked frames don't feed them. Frames past the
+   10 ms do, so a lasting change in the band is learned.
+6. **The gate.** Each blanked frame zeroes its middle 0.17 ms, with `mx`'s
+   advance, hang and slews around that.
+
+**Why 6 of 8.** The Blackman-Harris window keeps even a very strong
+carrier's spread within about ±6 kHz, which is 4 of the 8 bands at most.
+
+**A flatness limit was tried and dropped.** It refused a frame whose
+highest band stood more than 20 dB over the sixth, to keep keying clicks
+out. It also refused parts of strong bursts, because impulses close together
+make ripples across the bands. Over six random draws of 60 dB bursts it
+left the floor 5–16 dB up, against 2.8 dB without it.
+
+**Not yet tuned.** The 6, 10 dB, 4 dB and 10 ms are first choices. They
+haven't been swept as §7.4 and §7.5 swept `mx`'s.
+
+### 10.4 The four captures
+
+From `nb_bench.py --wav`. Each figure is the loudest millisecond within
+25 ms of the crash, in the 3 kHz at the dial, in dB over the median
+millisecond of that capture.
+
+| Capture | No blanker | `anb` | `mx` | `wb` | `wb` blanked, of the second |
+|---|---|---|---|---|---|
+| 073645 | 34.2 | 23.1 | 34.2 | **10.1** | 0.89% |
+| 073736 | 31.0 | 24.6 | 28.8 | **19.9** | 0.13% |
+| 073828 | 34.7 | 20.2 | 33.7 | **13.0** | 0.83% |
+| 073852 | 26.8 | 17.4 | 26.8 | **14.9** | 1.00% |
+
+`wb` blanked each whole block: 1.3 to 5.5 ms per crash. The rest of what it
+blanked in those seconds was smaller wideband bursts. The smallest crash,
+073736, raised each slice only 6–18 dB, so `wb` caught just 1.3 ms of it.
+
+### 10.5 `wb` on the bench (§G)
+
+**Model crashes.** `crash()`, 4 ms blocks every 0.3 s. How much of each
+crash came out of the 3 kHz at the dial:
+
+| Block level | `anb` | `mx` | `wb` |
+|---|---|---|---|
+| 15 dB | 3.8 dB | 0.2 dB | 6.6 dB |
+| 20 dB | 10.5 | 1.2 | 11.5 |
+| 25 dB | 14.9 | 2.1 | 15.5 |
+
+The model's blocks are steadier than the real ones, so `anb` does better on
+them than on air (§10.4). The real captures are the evidence; the model is
+there so the C version can be tested.
+
+**Impulses.** Blanked, then the floor in 3 kHz over noise alone:
+
+| Impulses | `mx` | `wb` |
+|---|---|---|
+| 120 a s, single, 40 dB | 4.7%, +0.6 | 7.9%, +1.0 |
+| 120 a s, single, 60 dB | 9.4%, +1.3 | 9.9%, +1.5 |
+| 120 a s, 10 in 2 ms, 60 dB | 28.9%, +2.6 | 30.1%, +2.8 |
+| 1000 a s at random, 40 dB | 22.1%, +4.4 | 45.3%, +2.3 |
+
+`wb` removes impulses as well as `mx`. It blanks more for each one,
+because a frame is coarser than a sample.
+
+**Strong signals, no impulses.**
+
+- **Untouched by both:** keyed CW at 5 and 1 ms edges, at 60 and 70 dB and
+  at +1.5, +5 and +9 kHz; the wanted CW at 50 dB; and voice at 60 dB.
+- **Voice at 70 dB:** `mx` clipped it 0.10% of the time, with a change
+  below the noise; `wb` left it alone.
+- **`wb` blanks hard-keyed clicks.** With 0.2 ms edges, a 60–70 dB station's
+  key click is a wideband event, and `wb` blanks it: 0.05–0.12% of the
+  time, changing what is heard 15–47 dB over the noise. `mx` doesn't. A
+  station keyed that hard is already clicking across the band, but
+  blanking it doesn't remove the click; it swaps it for the gate's own
+  edge.
+- **`mx` has a lock-up.** Two 60 dB stations at −9 and +9 kHz were keyed
+  together. `mx` blanked 21.6% of the time. Once it blanks a steady
+  signal's beat, its background, which blanked samples don't feed, never
+  learns the signal. `wb`'s 10 ms limit stops that: 1.0%.
+
+**A strong station and impulses together,** in the CW filter:
+
+| | `mx` | `wb` |
+|---|---|---|
+| station at +5 kHz | +16.1 | +16.0 |
+| station at +1.5 kHz | +27.0 | +32.5 |
+
+`wb` chops the nearby station a little more, because it blanks more per
+impulse. Subtraction (§9) is still the answer there.
+
+### 10.6 The design, revised
+
+- **The detector is `wb`.** It replaces the step test, the runs and the
+  3 ms width limit. The background average and the threshold on |x| go
+  with them; each band keeps its own background instead.
+- **Kept from §6:** the place, the zero fill with advance, hang and slews,
+  the cut-out's working, the hold while transmitting, and the controls
+  (§12).
+- **The delay** is set by the frame. A frame's middle 0.17 ms is decided
+  once the frame is complete, so the output needs about 0.5 ms of delay,
+  not 3.1 ms. The 10 ms limit stops blanking; it never takes back what was
+  zeroed, so it needs no lookahead.
+- **Cost, predicted.** 6,000 64-point FFTs a second, with the window and
+  the band sums, is about 15 M operations a second: roughly 1% of a Pi 4
+  core. A frame every 32 samples would halve it. To be measured.
+- **The cut-out goes to 50%.** Dense impulses at 1000 a second reached 45%
+  blanked under `wb`, and it still took the floor from +25.8 to +2.3 dB.
+  At 50% the wanted carrier is 6 dB down. Blanking comes back below 40%.
+  The cut-out stays a safety net.
+- **Still unknown:**
+  - steady man-made noise on air (power line, switching supplies);
+  - strong stations on air, rather than in the model;
+  - crashes longer than 10 ms, of which `wb` blanks only the first 10 ms.
+
+  The next captures should cover the first two.
+
+## 11. Where in maxibitx
 
 **The place.** In `sound_process()`, after the anti-alias filter and before
 the I/Q is handed to anyone. That is a new file, `nb.c`, with one call per
@@ -512,28 +708,30 @@ block on `i_samples`/`q_samples`. Everything downstream benefits: the
 audio, the AGC, the S-meter, the CW decoder and SPOT, and the USB and TCI
 audio.
 
-**Which consumers get blanked I/Q** is a choice (§14):
+**Which consumers get blanked I/Q** is a choice (§15):
 
 - **Everything.** The panel's spectrum and waterfall, which `iq_stream`
   feeds, then show the cleaned band, so the operator can see what the
   blanker does. The SDR programs on HPSDR and TCI get it too. Most have a
   blanker of their own, so they could use theirs instead, with maxibitx's
-  off. One code path, and the 3.1 ms delay applies to everything.
+  off. One code path, and the blanker's delay (about 0.5 ms with `wb`)
+  applies to everything.
 - **The demodulator only** (`rx_audio_process()`'s copy). The raw I/Q stays
   raw for the SDR programs, but the panel's waterfall doesn't show what the
   ear hears.
 
 **The zBitx** has its own filter and front end
-([`zbitx_port_study.md`](zbitx_port_study.md)). `mx`'s settings are in
-milliseconds and relative levels, so they carry over. A subtraction
-template wouldn't.
+([`zbitx_port_study.md`](zbitx_port_study.md)). Its crystal filter is
+34.8 kHz wide, so `wb`'s bands would spread over ±17 kHz there. Otherwise
+the settings are in milliseconds and relative levels, so they carry over.
+A subtraction template wouldn't.
 
-## 11. Controls
+## 12. Controls
 
 Off by default, and remembered like the keyer's settings.
 
 - **Panel.** An NB toggle on row 2, beside AGC. While it is on, the status
-  line shows the blanked share ("NB 5%"), or "NB standing aside, 41%". No
+  line shows the blanked share ("NB 5%"), or "NB standing aside, 55%". No
   threshold knob (§7.5). A threshold in Settings is optional.
 - **rigctld.** Hamlib's standard function name: `U NB 1`, `U NB 0`,
   `u NB`.
@@ -543,51 +741,58 @@ Off by default, and remembered like the keyer's settings.
 - **Console.** "rx: noise blanker on/off" when it changes, and a line when
   the cut-out trips or clears.
 
-## 12. Testing
+## 13. Testing
 
 1. **The bench as the specification.** A C test, `nb_test.c`, alongside the
    other `*_test.c`, with synthetic cases:
-   - single impulses and bursts, which must be removed;
-   - keyed CW at 0.2–5 ms edges and 60 dB, which must be untouched;
+   - single impulses, bursts and model crashes, which must be removed;
+   - keyed CW at 1–5 ms edges and 60–70 dB, which must be untouched;
    - voice;
-   - the cut-out tripping and clearing;
-   - the lookahead's delay, exact in samples.
-2. **Real captures**, `nb_bench.py --wav`, before and after (§13 step 1).
+   - two strong stations keyed together, which must not lock it up;
+   - the 10 ms limit, and the cut-out tripping and clearing;
+   - the delay, exact in samples.
+2. **Real captures**, `nb_bench.py --wav`, before and after: the four
+   40 m crashes of §10, and whatever §14's next captures bring.
 3. **On the air**, near a known source: a switching supply, an electric
    fence, a buzzing relay, or power-line noise. NB on and off, by ear and
    on the waterfall. Then with a strong station nearby, listening for the
    gating products of §7.3.
 
-## 13. Recommendation and order of work
+## 14. Recommendation and order of work
 
-1. **Record real noise first.** On a band with impulse noise, run
-   `pkill -USR1 maxibitx` a few times. Each writes one second to
-   `/tmp/maxibitx_capture_*.wav`. Then run
-   `python3 tools/nb_study/nb_bench.py --wav /tmp/maxibitx_capture_*.wav`.
-   This shows on real noise how much is blanked, how many impulses a second
-   there are, and how much comes out near the dial, which checks §7 and the
-   cut-out level of §8.
-2. **Build `mx`** as §6 describes, with the controls of §11 and the tests
-   of §12, and measure its cost on the Pi.
-3. **Subtraction (§9) only if** strong stations' gating products turn out
+1. **Record real noise first.** Done in part: §10's 40 m static, which
+   changed the design. Still wanted:
+   - steady man-made noise (power line, a switching supply);
+   - a busy band with strong stations.
+
+   For noise that comes and goes, capture continuously:
+   `for i in $(seq 240); do sudo pkill -USR1 maxibitx; sleep 0.5; done`.
+   Each request writes one second to `/tmp/maxibitx_capture_*.wav`. Then
+   run `python3 tools/nb_study/nb_bench.py --wav /tmp/maxibitx_capture_*.wav`.
+2. **Tune `wb` on the bench and the captures:** the 6 of 8, the 10 and
+   4 dB, and the 10 ms limit, as §7.4 and §7.5 did for `mx`.
+3. **Build `wb`** as §10.6 describes, with the controls of §12 and the
+   tests of §13, and measure its cost on the Pi.
+4. **Subtraction (§9) only if** strong stations' gating products turn out
    to matter on the air. It needs the template work first.
 
-## 14. Decisions wanted
+## 15. Decisions wanted
 
 1. **A clean implementation or a WDSP port.** WDSP's blankers are "GPL
    version 2 or later", so a port could go into GPL-3.0 maxibitx. But WDSP
    has none of the safeguards wanted (§2), and its gate is a few lines.
    Recommended: a clean implementation from this study, as the keyer was.
-2. **Which consumers get blanked I/Q** (§10). Recommended: everything, so
+2. **Which consumers get blanked I/Q** (§11). Recommended: everything, so
    the waterfall shows it.
-3. **The cut-out level** (§8). Recommended: 35% out, 25% back in, rather
-   than 5–10%.
-4. **The controls** (§11). Recommended: the panel toggle with the readout,
+3. **The detector** (§10). Recommended: `wb`, the wideband test, in place
+   of `mx`'s step test and width limit.
+4. **The cut-out level** (§8, §10.6). Recommended: 50% out, 40% back in,
+   rather than 5–10%.
+5. **The controls** (§12). Recommended: the panel toggle with the readout,
    rigctld, TCI and Kenwood, and no threshold knob.
-5. **Subtraction.** Recommended: not now; decide after step 2 is on the
-   air.
+6. **Subtraction.** Recommended: not now; decide once `wb` is on the air.
 
-## 15. Sources
+## 16. Sources
 
 - WDSP, g0orx fork: [`nob.c`](https://github.com/g0orx/wdsp/blob/master/nob.c)
   (the first blanker) and `nobII.c` (the second), Warren Pratt, NR0V;
@@ -605,6 +810,8 @@ Off by default, and remembered like the keyer's settings.
   [Linrad group thread](https://groups.google.com/g/linrad/c/uDzSPlnfntg).
 - US patent 4,154,980, "Noise blanker with variable rate-shut-off and/or
   variable blanking threshold level" (title only).
+- The four 40 m captures of §10, recorded 5 December 2026 with
+  `capture_dump` (not in the repository).
 - maxibitx: [`sbitx_filter_measurements.md`](sbitx_filter_measurements.md)
   (the crystal filter), `src/sound.c` (`sound_process()`), `src/antialias.c`,
   `src/rx_audio.c` (stage 1 and the AGC), `src/interfaces/tci.c`

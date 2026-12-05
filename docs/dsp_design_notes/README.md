@@ -374,13 +374,19 @@ already used in `antialias_filter_design.md`.
   second raise the floor 17 dB and pull the AGC down 16 dB. WDSP's `anb`
   and `nob`, read from source, have no slew-rate, pulse-width or
   duty-cycle safeguards, and `anb` clicks on every strong over (+17 to
-  +46 dB). The proposed design adds a step test, a 3 ms width limit with
-  lookahead, and an average that blanked samples don't feed; it left keyed
-  CW untouched. A 5–10% duty cut-out would turn it off on ordinary
-  power-line noise (5–29% blanked while removing 16–44 dB), so 35% is
-  proposed. Zeroing chops strong stations (+27 dB in the CW filter 800 Hz
+  +46 dB). The first design proposed adds a step test, a 3 ms width limit
+  with lookahead, and an average that blanked samples don't feed; it left
+  keyed CW untouched. A 5–10% duty cut-out would turn it off on ordinary
+  power-line noise (5–29% blanked while removing 16–44 dB). Zeroing chops strong stations (+27 dB in the CW filter 800 Hz
   away); subtracting the radio's impulse response, as Linrad does, cut
-  that to +10 dB. Status: **proposed** - a study, nothing built.
+  that to +10 dB. §10, from real 40 m static: the crashes are 2–5 ms blocks
+  of dense noise across the whole 27 kHz, which that design's step test
+  misses. A wideband test (6 of 8 slices of the band jumping together, from
+  a 64-point FFT every 0.17 ms) replaces it: on the four captured crashes
+  the loudest millisecond near the dial fell from 27–35 dB over the median
+  to 10–20 dB (WDSP's `anb`, 17–25), with strong keyed CW and voice still
+  untouched on the bench. Cut-out 50%, delay about 0.5 ms. Status:
+  **proposed** - a study, nothing built.
 - [`rx_cw_spot_design.md`](rx_cw_spot_design.md) — SPOT, auto zero-beat
   for CW, one shot: the strongest tone in the narrow filter over the last
   1.5 s (averaged half-second Goertzel scans, 10 dB over the median), the
