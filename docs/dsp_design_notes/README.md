@@ -366,6 +366,21 @@ already used in `antialias_filter_design.md`.
   CW-tuned MMSE-LSA spectral NR, 128-point at 6 kHz (≈ 22.5 ms latency,
   ≈ 4% of stage 1), off by default. Status: **proposed** - a study, nothing
   built.
+- [`rx_noise_blanker_study.md`](rx_noise_blanker_study.md) — a noise
+  blanker on the 96 kHz I/Q, measured with `tools/nb_study/` (a model of
+  the crystal filter, the anti-alias filter, stage 1 and the AGC, with
+  impulses and strong signals). There an impulse is 0.22 ms wide at
+  −20 dB; after the CW filter, 10.7 ms. Unblanked, 40 dB impulses at 120 a
+  second raise the floor 17 dB and pull the AGC down 16 dB. WDSP's `anb`
+  and `nob`, read from source, have no slew-rate, pulse-width or
+  duty-cycle safeguards, and `anb` clicks on every strong over (+17 to
+  +46 dB). The proposed design adds a step test, a 3 ms width limit with
+  lookahead, and an average that blanked samples don't feed; it left keyed
+  CW untouched. A 5–10% duty cut-out would turn it off on ordinary
+  power-line noise (5–29% blanked while removing 16–44 dB), so 35% is
+  proposed. Zeroing chops strong stations (+27 dB in the CW filter 800 Hz
+  away); subtracting the radio's impulse response, as Linrad does, cut
+  that to +10 dB. Status: **proposed** - a study, nothing built.
 - [`rx_cw_spot_design.md`](rx_cw_spot_design.md) — SPOT, auto zero-beat
   for CW, one shot: the strongest tone in the narrow filter over the last
   1.5 s (averaged half-second Goertzel scans, 10 dB over the median), the
