@@ -24,7 +24,7 @@ Blankers:
             exponential average of |x| over every sample, a trigger at
             |x| > threshold * average, zero with raised-cosine slews, an
             advance and a hang. No limit on how long it blanks.
-  mx        the design §6 of the study proposes: the same gate, but the
+  mx        the first design, §6 of the study: the same gate, but the
             background is not fed while a run is undecided or blanked, a
             run must also rise fast (its peak over STEP times a 0.3 ms
             average taken just before it), and a run longer than W_MAX_MS
@@ -32,6 +32,13 @@ Blankers:
   sub       subtraction, §9 of the study: fit the front end's impulse
             response at each impulse and subtract it. sub~ fits a slightly
             wrong one; sub+mx runs mx on what sub leaves.
+  wb        the wideband test, §10 of the study, from real static on 40 m:
+            a 64-point Blackman-Harris FFT every 16 samples, its bins summed
+            into 8 bands across the crystal filter's +-13.6 kHz, each band
+            with its own 50 ms background. A frame is blanked when 6 of the
+            8 bands stand 10 dB over their backgrounds, and blanking goes on
+            while 6 stay 4 dB over, for at most 10 ms. Blanked frames don't
+            feed the backgrounds; frames past the 10 ms do.
 
 Levels: an impulse's level is its peak after the crystal filter over the
 rms of the noise after it, in dB. Signal levels are their rms over the
@@ -39,13 +46,20 @@ same noise rms (the noise in 27 kHz, not the 2500 Hz WSJT-X convention).
 
   python3 tools/nb_study/nb_bench.py          # the study's tables, about 1 min
   python3 tools/nb_study/nb_bench.py --wav /tmp/maxibitx_capture_*.wav
+  python3 tools/nb_study/nb_bench.py --wav --plot crashes.png FILE...
 
---wav runs anb and mx on real captures instead: the one-second raw dumps
-maxibitx writes on SIGUSR1 (src/capture_dump.h). Each is mixed down as
-sound.c mixes it (the left channel, the IF at fs/4) and passed through
-antialias.c's filter, then each blanker reports how much it blanked, how
-many runs it found and their rate, and how much it took out of the 3 kHz
-either side of the dial. Record on a band with the noise to be studied.
+--wav runs anb, mx and wb on real captures instead: the one-second raw
+dumps maxibitx writes on SIGUSR1 (src/capture_dump.h). Each is mixed down
+as sound.c mixes it (the left channel, the IF at fs/4) and passed through
+antialias.c's filter. Then each blanker reports how much it blanked, how
+many blanked stretches a second it made, how much it took out of the
+3 kHz either side of the dial over the whole second, and the loudest
+millisecond left there, within 25 ms of the loudest one before (a crash,
+if the capture holds one), in dB over the median millisecond; "before"
+is that millisecond with no blanker. Record on a band with the noise to
+be studied. --plot also draws, for each capture, |x| over the noise from
+10 ms before its loudest millisecond to 6 ms after, with what each
+blanker zeroed (needs matplotlib).
 
 Needs numpy and scipy.
 """
@@ -184,6 +198,28 @@ def voice(n, hz, db):
     return x / np.sqrt(np.mean(np.abs(x) ** 2)) * NOISE_RMS * 10 ** (db / 20)
 
 
+def crash(n, times_s, db, length_ms=4.0, rise_ms=1.0, per_ms=50):
+    """A static crash, shaped like the 40 m ones in §10 of the study: per_ms
+    impulses a millisecond, at random, for length_ms, their level rising
+    over rise_ms. Scaled so the block's rms after the front end is db over
+    the noise. The real crashes beat anb more than this model does: their
+    level sits mostly under its threshold."""
+    x = np.zeros(n, complex)
+    length, rise = ms(length_ms), ms(rise_ms)
+    env = np.ones(length)
+    env[:rise] = np.sin(np.linspace(0, np.pi / 2, rise)) ** 2
+    for t in times_s:
+        i0 = int(t * FS)
+        for a in np.sort(RNG.uniform(0, length - 1, RNG.poisson(per_ms * length_ms))):
+            i = i0 + int(a)
+            if 32 <= i < n - 32:
+                x[i - 32:i + 32] += (env[int(a)] * (RNG.standard_normal() + 1j * RNG.standard_normal())
+                                     * bl_impulse(i0 + a - i))
+    y = front_end(x)
+    block = np.concatenate([y[int(t * FS):int(t * FS) + length] for t in times_s])
+    return x * 10 ** (db / 20) * NOISE_RMS / np.sqrt(np.mean(np.abs(block) ** 2))
+
+
 # ---- blankers -----------------------------------------------------------
 SLEW_MS = 0.05      # raised cosine each side
 ADVANCE_MS = 0.05   # blanked before a trigger
@@ -278,6 +314,62 @@ def mx(x, thresh=THRESH, step=STEP, w_max_ms=W_MAX_MS):
     return gate_from(blank)
 
 
+WB_FFT = 64          # wb: 0.67 ms frames, 1.5 kHz bins
+WB_HOP = 16          # a frame every 0.17 ms
+WB_BANDS = 8         # across +-WB_EDGE_HZ, 3.4 kHz each
+WB_EDGE_HZ = 13600.0
+WB_K = 6             # how many bands must stand over
+WB_ON_DB = 10.0      # to start
+WB_CONT_DB = 4.0     # to go on
+WB_MAX_MS = 10.0     # the longest it blanks
+
+
+def wide_frames(x, k=WB_K, on_db=WB_ON_DB, cont_db=WB_CONT_DB, w_max_ms=WB_MAX_MS):
+    """wb's detector: per sample, whether it lies in a blanked frame."""
+    n = len(x)
+    nfr = (n - WB_FFT) // WB_HOP + 1
+    idx = np.arange(WB_FFT)[None, :] + WB_HOP * np.arange(nfr)[:, None]
+    win = signal.windows.blackmanharris(WB_FFT)
+    P = np.abs(np.fft.fftshift(np.fft.fft(x[idx] * win, axis=1), axes=1)) ** 2
+    f = np.fft.fftshift(np.fft.fftfreq(WB_FFT, 1 / FS))
+    edges = np.linspace(-WB_EDGE_HZ, WB_EDGE_HZ, WB_BANDS + 1)
+    Pb = P @ np.array([(f >= edges[b]) & (f < edges[b + 1]) for b in range(WB_BANDS)], float).T
+    a = np.exp(-WB_HOP / (FS * BACK_TAU))
+    # start at each band's median power over the first 50 ms (a chi-squared
+    # power's mean is about 1.44 times its median)
+    bg = np.median(Pb[: int(0.05 * FS / WB_HOP)], axis=0) * 1.44
+    on, cont = 10 ** (on_db / 10), 10 ** (cont_db / 10)
+    w_max = int(w_max_ms / 1000 * FS / WB_HOP)
+    flag = np.zeros(nfr, bool)
+    state, start = 0, 0      # 0 quiet, 1 blanking, 2 wideband too long: not blanked
+    for i in range(nfr):
+        r = np.sort(Pb[i] / bg)[-k]     # the k-th highest band's rise
+        if state == 1:
+            if r > cont and i - start < w_max:
+                flag[i] = True
+                continue
+            state = 2 if r > cont else 0
+        if state == 2:
+            if r <= cont:
+                state = 0
+            bg = a * bg + (1 - a) * Pb[i]
+            continue
+        if r > on:
+            state, start = 1, i
+            flag[i] = True
+            continue
+        bg = a * bg + (1 - a) * Pb[i]
+    out = np.zeros(n, bool)
+    for i in np.where(flag)[0]:        # each frame blanks its middle hop
+        s0 = i * WB_HOP + WB_FFT // 2 - WB_HOP // 2
+        out[s0:s0 + WB_HOP] = True
+    return out
+
+
+def wb(x, **kw):
+    return gate_from(wide_frames(x, **kw))
+
+
 def template_bank(b, a, steps=16, length=128):
     """The front end's response to an impulse at each 1/steps of a sample,
     each with the index of its peak: what the subtracting blanker fits."""
@@ -336,7 +428,7 @@ def sub(x, bank=BANK_TRUE, thresh=THRESH, step=STEP, w_max_ms=W_MAX_MS, most=16)
 
 BLANKERS = {"none": lambda x: x, "anb": lambda x: x * anb(x), "mx": lambda x: x * mx(x),
             "sub": sub, "sub~": lambda x: sub(x, BANK_OFF),
-            "sub+mx": lambda x: (lambda y: y * mx(y))(sub(x))}
+            "sub+mx": lambda x: (lambda y: y * mx(y))(sub(x)), "wb": lambda x: x * wb(x)}
 
 
 def apply(bl, x, kw):
@@ -511,14 +603,63 @@ def main():
         label = "threshold %4.1f (%4.1f dB)" % (th, 20 * np.log10(th))
         B.impulses(label, spikes(n, t120, 40), blankers=("t",), agc=False, kw=kw)
         B.damage(label, voice(n, 1500, 60), blankers=("t",), kw=kw)
+
+    print("\n§G  The wideband test (wb), against mx. Static crashes (the model in crash()), then\n"
+          "    impulses (as §B), strong signals (as §C) and a strong signal with impulses (as §D).")
+    print("  Static crashes, 4 ms, every 0.3 s: blanked, how much of each crash came out of the\n"
+          "  3 kHz at the dial (the 12 ms around it), and the floor over noise alone (3 kHz, 300 Hz).")
+    times = np.arange(0.1, 2, 0.3)
+    lp3 = signal.firwin(511, 3000, fs=FS)
+    near = lambda z: np.abs(signal.lfilter(lp3, 1.0, z)[255:]) ** 2
+    for lvl in (15, 20, 25):
+        x = front_end(B.noise + B.want + crash(n, times, lvl))
+        p0 = near(x)
+        win = [slice(int(t * FS) - ms(2), int(t * FS) + ms(10)) for t in times]
+        e0 = sum(p0[w].sum() for w in win)
+        e_noise = np.median(near(front_end(B.noise))) * ms(12) * len(times)
+        row = "    %2d dB blocks (%.0f dB in 3 kHz):" % (lvl, db(e0, e_noise))
+        for bl in ("anb", "mx", "wb"):
+            y, gated = apply(bl, x, None)
+            e1 = sum(near(y)[w].sum() for w in win)
+            row += "  %s %4.2f%% %4.1f dB out, %+5.1f %+5.1f |" % (
+                bl, 100 * gated, db(e0, e1), db(residual(stage1(y)), B.n3),
+                db(residual(cw300(stage1(y))), B.n300))
+        print(row.rstrip(" |"))
+    cols = ("none", "mx", "wb")
+    header(cols, 25)
+    for lvl in (20, 40, 60):
+        B.impulses("120 a s, single, %d dB" % lvl, spikes(n, t120, lvl), blankers=cols)
+    B.impulses("120 a s, 10 in 2 ms, 60 dB", spikes(n, t120, 60, burst=10, burst_ms=2), blankers=cols)
+    B.impulses("1000 a s at random, 40 dB", spikes(n, np.sort(RNG.uniform(0, 2, 2000)), 40), blankers=cols)
+    header(("mx", "wb"), 21)
+    for edge in (5.0, 1.0, 0.2):
+        for hz, lvl in ((5000, 60), (1500, 70), (9000, 70)):
+            B.damage("CW at %+.1f kHz, %.1f ms edges, %d dB" % (hz / 1000, edge, lvl),
+                     keying(n, edge) * tone(n, hz, lvl), blankers=("mx", "wb"))
+    B.damage("the wanted CW, 5 ms edges, 50 dB", keying(n, 5.0) * tone(n, 700, 50), want=False,
+             blankers=("mx", "wb"))
+    for hz, lvl in ((1500, 60), (-8000, 70)):
+        B.damage("voice at %+.1f kHz, %d dB" % (hz / 1000, lvl), voice(n, hz, lvl), blankers=("mx", "wb"))
+    k2 = keying(n, 0.2)
+    B.damage("two CW at -9 and +9 kHz, 0.2 ms, 60 dB", k2 * tone(n, -9000, 60) + k2 * tone(n, 9000, 60),
+             blankers=("mx", "wb"))
+    header(cols, 19)
+    for hz in (5000, 1500):
+        k = keying(n, 5.0) * tone(n, hz, 40)
+        B.set_reference(k)
+        B.impulses("CW at %+.1f kHz 40 dB, imp. 60 dB" % (hz / 1000), k + spikes(n, t120, 60),
+                   blankers=cols, agc=False)
+    B.set_reference(0)
     return 0
 
 
-def from_wav(paths):
+def from_wav(paths, plot=None):
     from scipy.io import wavfile
     lp3 = signal.firwin(511, 3000, fs=FS)
-    print("%-44s %-24s %-24s" % ("", "anb", "mx"))
-    print("%-44s %-24s %-24s" % ("capture", "blanked runs/s  -dB", "blanked runs/s  -dB"))
+    shown = []
+    heads = ("anb", "mx", "wb")
+    print("%-40s%-8s" % ("", "") + "".join("%-30s" % h for h in heads))
+    print("%-40s%-8s" % ("capture", "before") + "%-30s" % "blanked runs/s  -dB  loud" * len(heads))
     for path in paths:
         rate, data = wavfile.read(path)
         if rate != FS:
@@ -527,18 +668,59 @@ def from_wav(paths):
         rf = (data[:, 0] if data.ndim > 1 else data).astype(float) / 2 ** 31
         lo = np.exp(-0.5j * np.pi * np.arange(len(rf)))      # fs/4
         x = signal.lfilter(AA, 1.0, rf * lo)[FS // 50:]
-        near = np.mean(np.abs(signal.lfilter(lp3, 1.0, x)) ** 2)
-        cols = []
-        for name, gate in (("anb", anb), ("mx", mx)):
+        p0 = np.abs(signal.lfilter(lp3, 1.0, x)) ** 2
+        ms1 = np.ones(ms(1.0))
+        loud0 = np.convolve(p0, ms1, "same")
+        c = int(np.argmax(loud0))
+        med = np.median(loud0)
+        near_c = slice(max(0, c - ms(25)), c + ms(25))
+        cols = ["%5.1f   " % db(loud0[c], med)]
+        gates = []
+        for gate in (anb, mx, wb):
             g = gate(x)
+            gates.append(g)
             runs = ndimage.label(g < 1)[1] / (len(x) / FS)
-            left = np.mean(np.abs(signal.lfilter(lp3, 1.0, x * g)) ** 2)
-            cols.append("%6.2f%% %7.0f %6.1f" % (100 * (1 - g).mean(), runs, db(near, left)))
-        print("%-44s %-24s %-24s" % (os.path.basename(path)[-44:], cols[0], cols[1]))
+            p1 = np.abs(signal.lfilter(lp3, 1.0, x * g)) ** 2
+            loud1 = np.convolve(p1, ms1, "same")[near_c].max()
+            cols.append("%6.2f%% %7.0f %5.1f %5.1f    " % (100 * (1 - g).mean(), runs,
+                                                       db(p0.mean(), p1.mean()), db(loud1, med)))
+        print("%-40s" % os.path.basename(path)[-40:] + "".join(cols))
+        # the loudest point near the dial, the lowpass's 255-sample delay undone
+        c0 = int(np.argmax(np.convolve(p0, np.ones(96), "same"))) - 255
+        shown.append((os.path.basename(path), x, c0, gates))
+    if plot:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, axs = plt.subplots(len(shown), 1, figsize=(11, 2.6 * len(shown)), squeeze=False)
+        for ax, (name, x, c0, gates) in zip(axs[:, 0], shown):
+            lo, hi = max(0, c0 - ms(10)), min(len(x), c0 + ms(6))
+            mag = np.abs(x)
+            noise_mean = np.median(mag) * 1.13
+            t = (np.arange(lo, hi) - c0) / FS * 1000
+            ax.plot(t, 20 * np.log10(mag[lo:hi] / noise_mean + 1e-12), lw=0.6, color="k")
+            ax.axhline(20 * np.log10(THRESH), color="r", lw=0.8)
+            for k, (label, g) in enumerate(zip(("anb", "mx", "wb"), gates)):
+                hit = np.where(g[lo:hi] < 1)[0]
+                ax.plot((hit + lo - c0) / FS * 1000, np.full(len(hit), -14 - 5 * k), "|", ms=7, label=label)
+            ax.set_xlim(-10, 6)
+            ax.set_ylim(-30, 35)
+            ax.set_ylabel("dB over noise")
+            ax.set_title(name + ": |x|; red, mx's threshold on a quiet band; ticks, what each blanker zeroed",
+                         fontsize=9)
+            ax.legend(loc="upper right", fontsize=7, ncol=3)
+        axs[-1, 0].set_xlabel("ms from the loudest point near the dial")
+        fig.tight_layout()
+        fig.savefig(plot, dpi=90)
+        print("plotted", plot)
     return 0
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--wav":
-        sys.exit(from_wav(sys.argv[2:]))
+        args = sys.argv[2:]
+        out = None
+        if len(args) > 2 and args[0] == "--plot":
+            out, args = args[1], args[2:]
+        sys.exit(from_wav(args, out))
     sys.exit(main())
