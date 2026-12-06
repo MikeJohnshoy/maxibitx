@@ -373,6 +373,24 @@ already used in `antialias_filter_design.md`.
   CW-tuned MMSE-LSA spectral NR, 128-point at 6 kHz (≈ 22.5 ms latency,
   ≈ 4% of stage 1), off by default. Status: **proposed** - a study, nothing
   built.
+- [`rx_voice_noise_reduction_study.md`](rx_voice_noise_reduction_study.md)
+  — noise reduction for SSB voice and general listening, against what the
+  best open-source receivers use, measured with
+  `tools/nr_study/voice_nr_bench.py`: speech in white noise through
+  stage 1, then WDSP's NR1 (LMS) and NR2 (EMNR, in nine settings), ported
+  line for line from Thetis 2.10.3.15, and RNNoise (Thetis's NR3) as a
+  library. RNNoise alone raises predicted intelligibility (STOI) as much
+  as 5–6 dB more SNR would, and removes 31–39 dB of pause noise; NR2 at
+  its defaults is worth about 1 dB, with 15–20 dB of noise removed and
+  little musical noise; NR1 makes voice slightly worse; the CW study's
+  spectral NR with voice constants matches NR2 with a 32 ms frame instead
+  of 85 ms. RNNoise needs a steady input level (Thetis's per-frame AGC
+  option wrecks it at high SNR), erases CW, and its v0.2 model's CPU on
+  the Pis is unmeasured. On CW none of them beats the CW study's design.
+  Linrad has no voice NR. Recommends listening, then recording real band
+  noise and off-air SSB (`tci_client.py --iq-wav`) before choosing a
+  classical NR or RNNoise for USB/LSB in the CW study's seam. Status:
+  **proposed** - a study, nothing built.
 - [`rx_noise_blanker_study.md`](rx_noise_blanker_study.md) — a noise
   blanker on the 96 kHz I/Q, measured with `tools/nb_study/` (a model of
   the crystal filter, the anti-alias filter, stage 1 and the AGC, with
