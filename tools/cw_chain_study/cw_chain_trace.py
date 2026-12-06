@@ -16,18 +16,20 @@ A model in Python of what the C does, line for line:
             the same frequency (698.73 Hz)
   float     sound.c's (float) cast of cw_get_sample()
   pipeline  tx_pipeline.c: overlap-save, N = 2048, L = 1024; fft_filter.c's
-            300-3000 Hz Kaiser (beta 5, 1025 taps) bandpass built as its
-            filter_tune_real() builds it; the sideband zero; the 467-bin
-            rotation to the 22589.4 Hz IF; the sign flip on odd blocks;
-            the real part x2; and limit_and_emit()'s look-ahead limiter.
-            Single precision (scipy.fft on complex64, as fftwf) or double.
+            300-3000 Hz Kaiser (beta 5, 1025 taps) bandpass, one-sided as
+            filter_tune() builds it (tx_pipeline.c now), or two-sided as
+            filter_tune_real() builds it followed by the sideband zero
+            (tx_pipeline.c before 6 December 2026); the 467-bin rotation to
+            the 22589.4 Hz IF; the sign flip on odd blocks; the real part
+            x2; and limit_and_emit()'s look-ahead limiter. Single precision
+            (scipy.fft on complex64, as fftwf) or double.
 
 Each variant's spectrum is measured as test-cw-shape measures it: 2^18
 samples after 1 s of keying, a 7-term Blackman-Harris window, normalised
 to the carrier, and the strongest level at or beyond each offset, either
 side, out to 3 kHz. Audio-stage signals are made analytic first (their
 negative frequencies dropped from the whole record's FFT), as the
-pipeline's sideband zero drops them.
+pipeline's bandpass drops them.
 
     python3 tools/cw_chain_study/cw_chain_trace.py              # the table, about 1 min
     python3 tools/cw_chain_study/cw_chain_trace.py --plot trace.png
@@ -299,7 +301,7 @@ def variants():
     yield "5 pipeline, ideal sine, single, no limiter", (lambda: chain("ideal", True, False)[0], False)
     yield "6 pipeline, ideal sine, single, limiter", (lambda: chain("ideal", True, True)[0], False)
     yield "7 as built before the fix: old vfo.c", (lambda: chain("old", True, True)[0], False)
-    yield "8 as built now: vfo.c's table corrected", (lambda: chain("vfo", True, True)[0], False)
+    yield "8 vfo.c corrected, the sideband zero still", (lambda: chain("vfo", True, True)[0], False)
     yield "9 ideal sine, single: one-sided filter, no zero", (
         lambda: run_pipeline(audio("ideal").astype(np.float32), limiter=False, one_sided=True)[0], False)
     yield "10 as 6, CW driven 0.1 dB under the ceiling", (
@@ -307,6 +309,8 @@ def variants():
     yield "11 all three: table, one-sided, 0.1 dB under", (
         lambda: run_pipeline(audio("vfo").astype(np.float32), one_sided=True,
                              drive=10 ** (-0.1 / 20))[0], False)
+    yield "12 as built now: vfo.c corrected, one-sided", (
+        lambda: run_pipeline(audio("vfo").astype(np.float32), one_sided=True)[0], False)
 
 
 # ---- after the codec: models, not the sBitx ----
@@ -384,13 +388,14 @@ def main():
 
     # the limiter, as built: how far does it act on CW?
     a7, p7 = run_pipeline(envelope(SETTLE + N_SPEC + 2 * L).astype(np.float32) *
-                          vfo_sine(SETTLE + N_SPEC + 2 * L, "vfo").astype(np.float32))
+                          vfo_sine(SETTLE + N_SPEC + 2 * L, "vfo").astype(np.float32),
+                          one_sided=True)
     print("\nthe limiter's deepest gain, as built at full power: %.6f (%.3f dB)" %
           (p7.min_gain, 20 * np.log10(p7.min_gain)))
 
     if a.check:
         d = np.loadtxt(a.check, delimiter=",", skiprows=1)
-        off7, db7 = curves["8 as built now: vfo.c's table corrected"]
+        off7, db7 = curves["12 as built now: vfo.c corrected, one-sided"]
         print("\nthe model as built against test-cw-shape's spectrum:")
         for hz, lim in LIMITS:
             wm, am = worst(off7, db7, hz)
@@ -404,7 +409,7 @@ def main():
         fig, ax = plt.subplots(figsize=(10, 5.5))
         edges = np.arange(0, CHECK_HZ + 25, 25.0)
         for label, (off, db) in curves.items():
-            if label.split()[0] not in ("0", "7", "8", "11"):
+            if label.split()[0] not in ("0", "7", "12", "11"):
                 continue
             top = [db[(np.abs(off) >= lo) & (np.abs(off) < lo + 25)].max() for lo in edges[:-1]]
             ax.step(edges[:-1], np.maximum(top, -160), where="post", lw=1.2, label=label)
@@ -419,7 +424,7 @@ def main():
         ax.set_xlabel("offset from the carrier, either side, Hz")
         ax.set_ylabel("dBc, the strongest line in each 25 Hz")
         ax.set_title("maxibitx CW, 40 WPM dots, to the samples the codec gets: the design, "
-                     "as built, and with the fixes", fontsize=10)
+                     "before and after the fixes", fontsize=10)
         ax.grid(alpha=0.3)
         ax.legend(fontsize=7, loc="upper right")
         fig.tight_layout()
