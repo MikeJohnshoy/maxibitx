@@ -15,7 +15,9 @@ command per message, start; before ready;, within 1.5 s), and exits.
     --audio S               start receive audio for S seconds and report its
                             format, frame rate and level; --wav FILE saves it
     --iq S                  start I/Q (--iq-rate 48000|96000) for S seconds and
-                            report its format and the strongest frequency
+                            report its format and the strongest frequency;
+                            --iq-wav FILE saves it (stereo, I left, Q right,
+                            32-bit), for tools/nr_study/voice_nr_bench.py
     --tx-tone HZ            TRANSMITS: keys with trx:0,true,tci and answers
                             TX_CHRONO with a tone of HZ at --tx-level (0-1,
                             default 0.3) for --tx-seconds (default 3). Use a
@@ -26,6 +28,7 @@ Examples:
     tci_client.py --host sbitx.local -c "modulation:0,digu;" -c "vfo:0,0,14074000;"
     tci_client.py --host sbitx.local --audio 5 --wav rx.wav
     tci_client.py --host sbitx.local --iq 3 --iq-rate 48000
+    tci_client.py --host sbitx.local --iq 30 --iq-rate 48000 --iq-wav band.wav
 
 docs/dsp_design_notes/tci_design_study.md.
 """
@@ -160,6 +163,7 @@ def main():
     ap.add_argument("--wav")
     ap.add_argument("--iq", type=float, default=0)
     ap.add_argument("--iq-rate", type=int, default=96000)
+    ap.add_argument("--iq-wav")
     ap.add_argument("--tx-tone", type=float, default=0)
     ap.add_argument("--tx-level", type=float, default=0.3)
     ap.add_argument("--tx-seconds", type=float, default=3.0)
@@ -252,6 +256,17 @@ def main():
             hz = (k if k < 2048 else k - 4096) * h["rate"] / 4096
             print(f"-- I/Q: {len(frames)} frames at {h['rate']} Hz, length {h['length']}, "
                   f"strongest at {hz:+.0f} Hz from the dial")
+            if a.iq_wav:
+                # 32-bit, so a quiet band's noise keeps its resolution.
+                full = 2147483647
+                with wave.open(a.iq_wav, "wb") as w:
+                    w.setnchannels(2)
+                    w.setsampwidth(4)
+                    w.setframerate(h["rate"])
+                    w.writeframes(b"".join(
+                        struct.pack("<ii", max(-full, min(full, int(v.real * full))),
+                                    max(-full, min(full, int(v.imag * full)))) for v in iq))
+                print(f"-- saved {len(iq)} I/Q samples to {a.iq_wav}")
         else:
             print("-- not enough I/Q arrived")
 

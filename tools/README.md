@@ -413,7 +413,9 @@ it against what JTDX and Hamlib depend on: lowercase keywords, one
 command per message, `start;` before `ready;`, within 1.5 s. Options send
 commands and print the replies (`-c "vfo:0,0,7074000;"`), record receive
 audio and report its format and level (`--audio 5 --wav rx.wav`), report
-the I/Q's rate and strongest frequency (`--iq 3 --iq-rate 48000`), or
+the I/Q's rate and strongest frequency (`--iq 3 --iq-rate 48000`), save
+the I/Q as a 32-bit stereo WAV (`--iq 30 --iq-rate 48000 --iq-wav
+band.wav`, for `nr_study/voice_nr_bench.py`), or
 transmit a test tone through the TCI audio path (`--tx-tone 1000`; this
 keys the transmitter - use a dummy load). CW text goes as commands, in CW
 mode: `-c "cw_macros:0,cq test |ar|;"` or `-c "cw_msg:0,tu,kb2ml,5nn;"`
