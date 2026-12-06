@@ -378,18 +378,24 @@ already used in `antialias_filter_design.md`.
   best open-source receivers use, measured with
   `tools/nr_study/voice_nr_bench.py`: speech in white noise through
   stage 1, then WDSP's NR1 (LMS) and NR2 (EMNR, in nine settings), ported
-  line for line from Thetis 2.10.3.15, and RNNoise (Thetis's NR3) as a
-  library. RNNoise alone raises predicted intelligibility (STOI) as much
-  as 5–6 dB more SNR would, and removes 31–39 dB of pause noise; NR2 at
-  its defaults is worth about 1 dB, with 15–20 dB of noise removed and
-  little musical noise; NR1 makes voice slightly worse; the CW study's
-  spectral NR with voice constants matches NR2 with a 32 ms frame instead
-  of 85 ms. RNNoise needs a steady input level (Thetis's per-frame AGC
-  option wrecks it at high SNR), erases CW, and its v0.2 model's CPU on
-  the Pis is unmeasured. On CW none of them beats the CW study's design.
-  Linrad has no voice NR. Recommends listening, then recording real band
-  noise and off-air SSB (`tci_client.py --iq-wav`) before choosing a
-  classical NR or RNNoise for USB/LSB in the CW study's seam. Status:
+  line for line from Thetis 2.10.3.15; RNNoise (NR3) and libspecbleach
+  (NR4) as libraries; GTCRN (2024, MIT) as its ONNX model; and narrower
+  SSB filters as the baseline. RNNoise raises predicted intelligibility
+  (STOI) as much as 5–6 dB more SNR would and removes 31–39 dB of pause
+  noise; GTCRN 3.6–4.4 dB up to +10 dB SNR, from a model a quarter of
+  RNNoise's original size; NR2 at its defaults about 1 dB, with 15–20 dB
+  removed and little musical noise; NR4 up to 1.7 dB, gentler and more
+  musical; NR1 makes voice slightly worse; a 2.4 kHz filter takes 1.1 dB
+  of noise and changes nothing else, and narrower ones gain nothing. The
+  CW study's spectral NR with voice constants matches NR2 with a 32 ms
+  frame instead of 85 ms. Both neural models need a steady input level
+  (Thetis's per-frame AGC option wrecks RNNoise at high SNR) and erase
+  CW; GTCRN through onnxruntime costs 1.1 ms per frame, mostly overhead,
+  and would be ported to C. On CW none of them beats the CW study's
+  design. Linrad has no voice NR. Recommends listening, then recording
+  real band noise and off-air SSB (`tci_client.py --iq-wav`) before
+  choosing a classical NR or a neural one (GTCRN first) for USB/LSB in
+  the CW study's seam, and offering a 2.4 kHz SSB width. Status:
   **proposed** - a study, nothing built.
 - [`rx_noise_blanker_study.md`](rx_noise_blanker_study.md) — a noise
   blanker on the 96 kHz I/Q, measured with `tools/nb_study/` (a model of
