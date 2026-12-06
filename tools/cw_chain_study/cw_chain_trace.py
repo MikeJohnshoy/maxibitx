@@ -9,10 +9,11 @@ A model in Python of what the C does, line for line:
 
   envelope  cw.c's table (DL1YCF's 9 ms ramp) and its walk, a table step
             a sample toward the key; 40 WPM dots
-  tone      vfo.c's oscillator as written - 16-bit phase, a quarter-wave
-            table of 16385 Q30 entries and its quadrant lookup - or an
-            ideal sine of the same frequency (698.73 Hz), or vfo.c's table
-            corrected
+  tone      vfo.c's oscillator - 16-bit phase, a quarter-wave table of
+            16385 Q30 entries and its quadrant lookup - as it is now, or as
+            it was before 6 December 2026 (the quarter wave spread over
+            16385 steps and mirrored one count off), or an ideal sine of
+            the same frequency (698.73 Hz)
   float     sound.c's (float) cast of cw_get_sample()
   pipeline  tx_pipeline.c: overlap-save, N = 2048, L = 1024; fft_filter.c's
             300-3000 Hz Kaiser (beta 5, 1025 taps) bandpass built as its
@@ -104,22 +105,22 @@ def envelope(n):
 
 # ---- vfo.c ----
 
-def vfo_table(corrected):
-    if corrected:   # a quarter wave over 16384 steps, rounded
-        return np.round(np.sin((np.pi / 2) * np.arange(16385) / 16384) * 2.0 ** 30)
-    # as written: sin((pi/2) i / 16385), truncated to int
-    return np.trunc(np.sin((np.pi / 2) * np.arange(16385) / 16385) * 2.0 ** 30)
+def vfo_table(old):
+    if old:         # before 6 December 2026: sin((pi/2) i / 16385), truncated
+        return np.trunc(np.sin((np.pi / 2) * np.arange(16385) / 16385) * 2.0 ** 30)
+    # now: a quarter wave over 16384 steps, rounded
+    return np.round(np.sin((np.pi / 2) * np.arange(16385) / 16384) * 2.0 ** 30)
 
 
 def vfo_sine(n, mode):
-    """vfo_read()'s output in [-1, 1]: mode 'vfo' (as written), 'fixed'
-    (table and quadrant mirror corrected) or 'ideal'."""
+    """vfo_read()'s output in [-1, 1]: mode 'vfo' (vfo.c now), 'old' (as it
+    was before 6 December 2026) or 'ideal'."""
     if mode == "ideal":
         return np.sin(2 * np.pi * PITCH_HZ * np.arange(n) / FS)
-    tab = vfo_table(mode == "fixed")
+    tab = vfo_table(mode == "old")
     ph = (np.arange(n) * PITCH_INC) & 0xFFFF
     out = np.empty(n)
-    mirror = 32768 if mode == "fixed" else 32767     # vfo_lookup() uses 32767 and 65535
+    mirror = 32767 if mode == "old" else 32768       # vfo_lookup() mirrors about 32768 and 65536
     q1, q2 = ph < 16384, (ph >= 16384) & (ph < 32768)
     q3, q4 = (ph >= 32768) & (ph < 49152), ph >= 49152
     out[q1] = tab[ph[q1]]
@@ -290,21 +291,21 @@ def variants():
 
     yield "0 design: the ramp on a complex tone", (analytic_tone, False)
     yield "1 the ramp on an ideal sine (real audio)", (lambda: audio("ideal"), True)
-    yield "2 + vfo.c's oscillator as written (audio)", (lambda: audio("vfo"), True)
-    yield "3 + sound.c's float cast (audio)", (lambda: audio("vfo").astype(np.float32), True)
+    yield "2 + vfo.c's oscillator before the fix (audio)", (lambda: audio("old"), True)
+    yield "3 + sound.c's float cast (audio)", (lambda: audio("old").astype(np.float32), True)
     yield "4a pipeline, complex tone, double, no limiter", (
         lambda: run_pipeline(analytic_tone(), single=False, limiter=False)[0], False)
     yield "4 pipeline, ideal sine, double, no limiter", (lambda: chain("ideal", False, False, False)[0], False)
     yield "5 pipeline, ideal sine, single, no limiter", (lambda: chain("ideal", True, False)[0], False)
     yield "6 pipeline, ideal sine, single, limiter", (lambda: chain("ideal", True, True)[0], False)
-    yield "7 as built: vfo.c, single, limiter", (lambda: chain("vfo", True, True)[0], False)
-    yield "8 as built, vfo.c's table corrected", (lambda: chain("fixed", True, True)[0], False)
+    yield "7 as built before the fix: old vfo.c", (lambda: chain("old", True, True)[0], False)
+    yield "8 as built now: vfo.c's table corrected", (lambda: chain("vfo", True, True)[0], False)
     yield "9 ideal sine, single: one-sided filter, no zero", (
         lambda: run_pipeline(audio("ideal").astype(np.float32), limiter=False, one_sided=True)[0], False)
     yield "10 as 6, CW driven 0.1 dB under the ceiling", (
         lambda: run_pipeline(audio("ideal").astype(np.float32), drive=10 ** (-0.1 / 20))[0], False)
     yield "11 all three: table, one-sided, 0.1 dB under", (
-        lambda: run_pipeline(audio("fixed").astype(np.float32), one_sided=True,
+        lambda: run_pipeline(audio("vfo").astype(np.float32), one_sided=True,
                              drive=10 ** (-0.1 / 20))[0], False)
 
 
@@ -389,7 +390,7 @@ def main():
 
     if a.check:
         d = np.loadtxt(a.check, delimiter=",", skiprows=1)
-        off7, db7 = curves["7 as built: vfo.c, single, limiter"]
+        off7, db7 = curves["8 as built now: vfo.c's table corrected"]
         print("\nthe model as built against test-cw-shape's spectrum:")
         for hz, lim in LIMITS:
             wm, am = worst(off7, db7, hz)
