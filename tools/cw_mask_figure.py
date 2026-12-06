@@ -149,7 +149,7 @@ def main():
                 label="the bench: the whole transmit chain, 40 WPM dots")
         mark_margins(ax, fb, db)
         w, at = worst(fb, db, 1200)
-        ax.annotate("the sideband zero and the limiter\n(tx_cw_keying_spectrum.md §9)\n"
+        ax.annotate("the limiter trimming each edge\n(tx_cw_keying_spectrum.md §9.3)\n"
                     "%+.1f Hz, %.1f dBc" % (at, w),
                     (at, w), textcoords="offset points", xytext=(-60, 45), fontsize=8,
                     color="C3", arrowprops=dict(arrowstyle="->", color="C3", lw=0.9))

@@ -38,8 +38,9 @@ each source file's header names the file itself. Run it with
 ## `cw_chain_study/cw_chain_trace.py`
 
 Traces maxibitx's CW stage by stage, from `cw.c`'s envelope through
-`vfo.c`'s tone, the float cast, and `tx_pipeline.c`'s filter, sideband
-zero, rotation and limiter to the samples the codec gets. It is a model in
+`vfo.c`'s tone, the float cast, and `tx_pipeline.c`'s one-sided filter,
+rotation and limiter to the samples the codec gets, and can model the
+old two-sided filter with its sideband zero and the old `vfo.c` table. It is a model in
 Python of the C, line for line, that can switch each stage between how it
 is built and an ideal version, and it prints the strongest line beyond
 each limit of the CSI mask and DL1YCF's at every stage. `--check` compares
