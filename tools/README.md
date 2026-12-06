@@ -35,6 +35,20 @@ each source file's header names the file itself. Run it with
 `make check-comments` (files changed vs `origin/main`) or
 `make check-comments-all` (all of `src/`). Python 3, no extra modules.
 
+## `cw_mask_figure.py`
+
+Draws the CW maxibitx is designed to send, 40 WPM dots keyed with
+`cw.c`'s ramp (DL1YCF's, 9 ms), as a line spectrum against ARRL's Clean
+Signal Initiative mask and DL1YCF's tighter limits, with each margin
+marked, and prints the margins. It makes the figure in
+[`../docs/dsp_design_notes/tx_cw_keying_spectrum.md`](../docs/dsp_design_notes/tx_cw_keying_spectrum.md)
+§4. Needs `cw_shape.py` and `xtal_sweep.py` beside it, numpy and
+matplotlib.
+
+```
+python3 tools/cw_mask_figure.py docs/dsp_design_notes/tx_cw_keying_mask.png
+```
+
 ## `cw_shape.py`
 
 Measures the keying of a CW signal maxibitx hears, from the I/Q stream:
