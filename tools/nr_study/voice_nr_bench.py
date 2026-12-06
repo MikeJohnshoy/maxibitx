@@ -7,8 +7,11 @@ SSB voice through a model of maxibitx's receiver, then through each
 candidate noise reduction, measured against the clean speech it started
 from. The candidates are the noise reductions Thetis and piHPSDR offer:
 WDSP's anr.c and emnr.c, ported here line for line from the copy Thetis
-2.10.3.15 carries (Copyright Warren Pratt, NR0V, GPL v2 or later), and
-RNNoise (Xiph, BSD) called as a library:
+2.10.3.15 carries (Copyright Warren Pratt, NR0V, GPL v2 or later);
+RNNoise (Xiph, BSD) and libspecbleach (L. Dato, LGPL), called as
+libraries; GTCRN (Rong et al. 2024, MIT), a small neural model run with
+onnxruntime; and, as the baseline any NR has to beat, narrower SSB
+filters:
 
   none          stage 1 alone (the 0 to 3 kHz SSB filter), no NR
   nr1           WDSP's ANR: a 64-tap leaky NLMS line enhancer, delay 16,
@@ -35,9 +38,22 @@ RNNoise (Xiph, BSD) called as a library:
                 a fixed gain (rnnr.c's default) or a slow level control would
   nr3_agc       RNNoise with rnnr.c's AGC option: each 10 ms frame levelled
                 toward 75 dB (10 ms attack, 200 ms release)
+  nr4           libspecbleach's adaptive denoiser as WDSP's sbnr.c runs it
+                (Thetis "NR4"): 20 ms frames, 10 dB of reduction, no
+                smoothing or whitening, a-posteriori SNR scaling, rescale
+                2 dB, post-filter threshold -10 dB
+  nr4_20db      the same with 20 dB of reduction, Thetis's maximum
+  gtcrn         GTCRN trained on DNS3, streaming: 16 kHz, 512-point
+                sqrt-Hann frames, hop 256 (32 ms window), its input
+                scaled once to a long-term rms of 0.05
   ours          the CW study's spectral NR (minimum statistics, MMSE-LSA)
                 with voice constants: 256-point frames at 8 kHz, alpha
                 0.98, -20 dB floor
+  bw2400        no NR, a narrower SSB filter after stage 1: 300-2700 Hz,
+                a 165-tap remez design at 48 kHz (stage 1's transition,
+                400 Hz, and its 3.4 ms span)
+  bw2100        the same, 300-2400 Hz
+  bw1800        the same, 300-2100 Hz
 
 The receiver: the speech, band-limited 300-2700 Hz as a transmitter would,
 is put into the upper sideband at 96 kHz, noise is added, and the sum goes
@@ -63,7 +79,8 @@ For each SNR, the mean over the speech clips:
             "musical noise" (Uemura et al. 2012)
 
   python3 tools/nr_study/voice_nr_bench.py --speech A.wav B.wav ... \\
-      [--wdsp DIR] [--rnnoise LIB] [--noise IQ.wav] [--wav OUT] [--cw]
+      [--wdsp DIR] [--rnnoise LIB] [--specbleach LIB] [--gtcrn ONNX] \\
+      [--noise IQ.wav] [--wav OUT] [--cw]
   python3 tools/nr_study/voice_nr_bench.py --offair IQ.wav ... [--lsb] --wav OUT
 
 --speech: clean speech, any rate (the study used three LibriSpeech clips,
@@ -76,6 +93,10 @@ For each SNR, the mean over the speech clips:
   post2 uses Gaussian frames.
 --rnnoise LIB: librnnoise's shared library (by default the one in the
   pyrnnoise package, if installed: pip install --no-deps pyrnnoise).
+--specbleach LIB: libspecbleach's shared library (the VU3RDD fork WDSP
+  uses, github.com/vu3rdd/libspecbleach, built with meson; needs FFTW3).
+--gtcrn ONNX: GTCRN's streaming model, stream/onnx_models/gtcrn_simple.onnx
+  in github.com/Xiaobin-Rong/gtcrn (pip install onnxruntime).
 --noise IQ.wav: real band noise instead of white - an empty channel's
   I/Q, as tci_client.py --iq S --iq-wav FILE records it.
 --offair IQ.wav: real SSB off the air (same recording); no clean
@@ -84,7 +105,10 @@ For each SNR, the mean over the speech clips:
 --cw: also the CW bench of rx_cw_noise_reduction_study.md, with these
   candidates after stage 3.
 
-Needs numpy, scipy and pystoi.
+Needs numpy, scipy and pystoi. Each library variant is left out, with
+a note, if its library isn't given or found. At the end, the processor
+time each library variant took, as a share of one core of the machine
+the bench ran on.
 """
 import argparse
 import ctypes
@@ -601,7 +625,6 @@ class RNNoise:
         f32 = np.ctypeslib.ndpointer(np.float32, flags="C_CONTIGUOUS")
         self.lib.rnnoise_process_frame.argtypes = [ctypes.c_void_p, f32, f32]
         self.frame = self.lib.rnnoise_get_frame_size()
-        self.seconds_per_frame = None
 
     def __call__(self, x, agc=False):
         """RNNoise wants its input on a 16-bit scale, and the level matters.
@@ -619,7 +642,6 @@ class RNNoise:
         n = len(x) // fs * fs
         y = np.zeros(len(x))
         out = np.zeros(fs, np.float32)
-        t0 = time.perf_counter()
         for s in range(0, n, fs):
             fr = x[s:s + fs]
             if agc:
@@ -633,9 +655,98 @@ class RNNoise:
             inp = np.clip(fr * g, -30000, 30000).astype(np.float32)
             self.lib.rnnoise_process_frame(st, out, inp)
             y[s:s + fs] = out / g
-        self.seconds_per_frame = (time.perf_counter() - t0) / max(1, n // fs)
         self.lib.rnnoise_destroy(st)
         return y
+
+
+# ---- libspecbleach, Thetis "NR4" ----------------------------------------------------------
+
+class SpecBleachParams(ctypes.Structure):
+    _fields_ = [("residual_listen", ctypes.c_bool), ("reduction_amount", ctypes.c_float),
+                ("smoothing_factor", ctypes.c_float), ("whitening_factor", ctypes.c_float),
+                ("noise_scaling_type", ctypes.c_int), ("noise_rescale", ctypes.c_float),
+                ("post_filter_threshold", ctypes.c_float)]
+
+
+class SpecBleach:
+    """sbnr.c: specbleach_adaptive_* on the audio, 20 ms frames, with
+    Thetis's parameters."""
+
+    def __init__(self, lib_path):
+        if not lib_path:
+            raise OSError("no libspecbleach (--specbleach LIB)")
+        self.lib = ctypes.CDLL(lib_path)
+        L = self.lib
+        L.specbleach_adaptive_initialize.restype = ctypes.c_void_p
+        L.specbleach_adaptive_initialize.argtypes = [ctypes.c_uint32, ctypes.c_float]
+        L.specbleach_adaptive_free.argtypes = [ctypes.c_void_p]
+        L.specbleach_adaptive_load_parameters.restype = ctypes.c_bool
+        L.specbleach_adaptive_load_parameters.argtypes = [ctypes.c_void_p, SpecBleachParams]
+        L.specbleach_adaptive_get_latency.restype = ctypes.c_uint32
+        L.specbleach_adaptive_get_latency.argtypes = [ctypes.c_void_p]
+        f32 = np.ctypeslib.ndpointer(np.float32, flags="C_CONTIGUOUS")
+        L.specbleach_adaptive_process.restype = ctypes.c_bool
+        L.specbleach_adaptive_process.argtypes = [ctypes.c_void_p, ctypes.c_uint32, f32, f32]
+        self.latency = None
+
+    def __call__(self, x, reduction=10.0):
+        L = self.lib
+        h = L.specbleach_adaptive_initialize(FS_NR, 20.0)
+        L.specbleach_adaptive_load_parameters(h, SpecBleachParams(False, reduction, 0.0, 0.0, 0, 2.0, -10.0))
+        self.latency = L.specbleach_adaptive_get_latency(h)
+        x32 = np.ascontiguousarray(x, np.float32)
+        y = np.zeros(len(x), np.float32)
+        blk = 512                     # WDSP hands it one buffer at a time
+        for s in range(0, len(x) - blk + 1, blk):
+            o = np.zeros(blk, np.float32)
+            L.specbleach_adaptive_process(h, blk, np.ascontiguousarray(x32[s:s + blk]), o)
+            y[s:s + blk] = o
+        L.specbleach_adaptive_free(h)
+        return y.astype(float)
+
+
+# ---- GTCRN ---------------------------------------------------------------------------------------
+
+class GTCRN:
+    """The streaming ONNX model, one 512-point frame (16 ms hop) at a time,
+    its caches carried from frame to frame, as gtcrn_stream.py runs it."""
+
+    def __init__(self, model):
+        if not model:
+            raise OSError("no GTCRN model (--gtcrn gtcrn_simple.onnx)")
+        import onnxruntime
+        opts = onnxruntime.SessionOptions()
+        opts.intra_op_num_threads = 1
+        self.sess = onnxruntime.InferenceSession(model, opts, providers=["CPUExecutionProvider"])
+
+    def __call__(self, x):
+        fs, nfft, hop = 16000, 512, 256
+        lo = ss.resample_poly(x, 1, FS_NR // fs)
+        g = 0.05 / max(np.sqrt(np.mean(lo * lo)), 1e-12)
+        lo = lo * g
+        w = np.sqrt(np.hanning(nfft + 1)[:nfft])        # periodic sqrt-Hann
+        conv = np.zeros((2, 1, 16, 16, 33), np.float32)
+        tra = np.zeros((2, 3, 1, 1, 16), np.float32)
+        inter = np.zeros((2, 1, 33, 16), np.float32)
+        xp = np.concatenate([np.zeros(hop), lo, np.zeros(nfft)])
+        y = np.zeros(len(xp))
+        for s in range(0, len(xp) - nfft + 1, hop):
+            X = np.fft.rfft(xp[s:s + nfft] * w)
+            mix = np.stack([X.real, X.imag], -1)[None, :, None, :].astype(np.float32)
+            enh, conv, tra, inter = self.sess.run(None, {"mix": mix, "conv_cache": conv,
+                                                         "tra_cache": tra, "inter_cache": inter})
+            E = enh[0, :, 0, 0] + 1j * enh[0, :, 0, 1]
+            y[s:s + nfft] += np.fft.irfft(E, nfft) * w
+        y = y[hop:hop + len(lo)] / g
+        return ss.resample_poly(y, FS_NR // fs, 1)[:len(x)]
+
+
+# ---- narrower SSB filters ---------------------------------------------------------------------------
+
+def bandwidth(lo_hz, hi_hz):
+    h = ss.remez(165, [0, lo_hz - 250, lo_hz, hi_hz, hi_hz + 400, FS_NR / 2], [0, 1, 0],
+                 weight=[10, 1, 10], fs=FS_NR)
+    return lambda x: ss.lfilter(h, 1, x)
 
 
 # ---- the CW study's spectral NR, voice constants -------------------------------------------
@@ -662,7 +773,22 @@ OURS_BIAS = 2.59     # rx_cw_noise_reduction_study.md §4's short-frame bias
 
 # ---- the variants ------------------------------------------------------------------------------
 
-def variants(tables, rnn):
+CPU = {}             # variant -> [processor seconds, audio seconds], library variants
+
+
+def timed(name, fn):
+    def run(x):
+        t0 = time.process_time()
+        y = fn(x)
+        c = CPU.setdefault(name, [0.0, 0.0])
+        c[0] += time.process_time() - t0
+        c[1] += len(x) / FS_NR
+        return y
+    return run
+
+
+def variants(tables, ext):
+    rnn, sb, gt = ext.get("rnn"), ext.get("sb"), ext.get("gt")
     have_gg = tables.GG is not None
     have_zeta = tables.zeta is not None
     v = {"none": (lambda x: x, 0.0),
@@ -683,9 +809,17 @@ def variants(tables, rnn):
         fsize = kw.get("fsize", 4096)
         v[name] = ((lambda kw: lambda x: EMNR(tables, **kw).process(x))(kw), fsize / FS_NR * 1e3)
     if rnn is not None:
-        v["nr3"] = (rnn, None)
+        v["nr3"] = (timed("nr3", rnn), None)
         v["nr3_agc"] = (lambda x: rnn(x, agc=True), None)
+    if sb is not None:
+        v["nr4"] = (timed("nr4", sb), None)
+        v["nr4_20db"] = (lambda x: sb(x, 20.0), None)
+    if gt is not None:
+        v["gtcrn"] = (timed("gtcrn", gt), 512 / 16000 * 1e3)
     v["ours"] = (ours_voice, 256 / 8000 * 1e3)
+    v["bw2400"] = (bandwidth(300, 2700), None)
+    v["bw2100"] = (bandwidth(300, 2400), None)
+    v["bw1800"] = (bandwidth(300, 2100), None)
     return v
 
 
@@ -764,8 +898,8 @@ def noise_iq(n, source):
     return np.tile(np.roll(source, -start), reps)[:n]
 
 
-def run_voice(args, tables, rnn):
-    V = variants(tables, rnn)
+def run_voice(args, tables, ext):
+    V = variants(tables, ext)
     names = list(V)
     noise_src = load_iq(args.noise) if args.noise else None
     rows = {v: {s: [] for s in SNRS} for v in names}
@@ -824,16 +958,18 @@ def run_voice(args, tables, rnn):
         meas = delays[v] / FS_NR * 1e3
         live = f"{lat:5.1f} ms (one frame)" if lat else f"{meas:5.1f} ms (measured)"
         print(f"  {v:13s} measured {meas:6.1f} ms   live {live}")
-    if rnn is not None and rnn.seconds_per_frame:
-        print(f"RNNoise on this machine: {rnn.seconds_per_frame * 1e6:.0f} us per 10 ms frame "
-              f"({rnn.seconds_per_frame / 0.010 * 100:.1f}% of one core)")
+    if ext.get("sb") is not None and ext["sb"].latency is not None:
+        print(f"libspecbleach reports its own latency as {ext['sb'].latency / FS_NR * 1e3:.1f} ms")
+    for v, (proc, audio) in CPU.items():
+        print(f"{v} on this machine: {proc / audio * 100:.1f}% of one core "
+              f"(processor time over audio time, this bench's Python framing included)")
     if args.wav:
         print(f"\nWAVs in {args.wav}: the first clip at {WAV_SNRS} dB, every variant at the same "
               "scale as the input")
 
 
-def run_offair(args, tables, rnn):
-    V = variants(tables, rnn)
+def run_offair(args, tables, ext):
+    V = variants(tables, ext)
     if args.wav:
         os.makedirs(args.wav, exist_ok=True)
     for path in args.offair:
@@ -855,7 +991,8 @@ def run_offair(args, tables, rnn):
                 write_wav(os.path.join(args.wav, f"{stem}_{v}.wav"), y, scale)
 
 
-def run_cw(args, tables, rnn):
+def run_cw(args, tables, ext):
+    rnn, sb, gt = ext.get("rnn"), ext.get("sb"), ext.get("gt")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cw_nr_bench as cwb
     n = int(cwb.SECONDS * cwb.FS)
@@ -874,6 +1011,10 @@ def run_cw(args, tables, rnn):
              "nr2": at48(lambda x: EMNR(tables, gain_method=2 if tables.GG is not None else 1).process(x))}
     if rnn is not None:
         cands["nr3"] = at48(rnn)
+    if sb is not None:
+        cands["nr4"] = at48(sb)
+    if gt is not None:
+        cands["gtcrn"] = at48(gt)
     names = ["none", "narrow150", "n150+stft"] + list(cands) + ["n150+" + c for c in cands]
     rows = {v: {} for v in names}
     clean0, _ = cwb.overlap_save(sig, H)
@@ -917,6 +1058,8 @@ def main():
     ap.add_argument("--speech", nargs="+", default=[], help="clean speech WAVs")
     ap.add_argument("--wdsp", help="a WDSP source folder, for its tables")
     ap.add_argument("--rnnoise", help="librnnoise shared library")
+    ap.add_argument("--specbleach", help="libspecbleach shared library")
+    ap.add_argument("--gtcrn", help="GTCRN's streaming ONNX model")
     ap.add_argument("--noise", help="band noise: an I/Q WAV of an empty channel")
     ap.add_argument("--offair", nargs="+", default=[], help="off-air SSB: I/Q WAVs")
     ap.add_argument("--lsb", action="store_true", help="--offair recordings are LSB")
@@ -924,21 +1067,24 @@ def main():
     ap.add_argument("--cw", action="store_true", help="also the CW bench")
     a = ap.parse_args()
     tables = WdspTables(a.wdsp)
-    try:
-        rnn = RNNoise(a.rnnoise)
-    except OSError as err:
-        print(f"nr3 left out: {err}")
-        rnn = None
+    ext = {}
+    for key, name, make, arg in (("rnn", "nr3", RNNoise, a.rnnoise),
+                                 ("sb", "nr4", SpecBleach, a.specbleach),
+                                 ("gt", "gtcrn", GTCRN, a.gtcrn)):
+        try:
+            ext[key] = make(arg)
+        except (OSError, ImportError) as err:
+            print(f"{name} left out: {err}")
     if tables.GG is None:
         print("nr2 (gain method 2) and nr2_trained left out: no --wdsp tables")
     if not (a.speech or a.offair or a.cw):
         ap.error("give --speech, --offair or --cw")
     if a.speech:
-        run_voice(a, tables, rnn)
+        run_voice(a, tables, ext)
     if a.offair:
-        run_offair(a, tables, rnn)
+        run_offair(a, tables, ext)
     if a.cw:
-        run_cw(a, tables, rnn)
+        run_cw(a, tables, ext)
     return 0
 
 
