@@ -7,8 +7,10 @@ the bench, and `tools/cw_shape.py` measures a CW signal off the air; §8
 is a worked example on W1AW. §4 has a figure of the CW maxibitx is
 designed to send and of what the bench measures, against the CSI mask and
 DL1YCF's limits. §9 traces the signal stage by stage, from the envelope to
-the PA, and names everything that widens it. `vfo.c`'s sine table, the
-first contributor it found, was corrected on 6 December 2026. Not yet
+the PA, and names everything that widens it. Two of the three software
+contributors it found were fixed on 6 December 2026: `vfo.c`'s sine
+table, and the sideband zero, now that `tx_pipeline.c`'s bandpass
+chooses the sideband itself. Not yet
 measured on the air: the sBitx's real RF, through its power amplifier
 (§7).
 
@@ -107,7 +109,7 @@ Both are 40 WPM dots against the CSI mask and DL1YCF's own tighter limits.
   DL1YCF's 9 ms ramp, walked a table step a sample as `cw.c` walks it.
 - **Below, the bench.** The same dots go through the radio's whole
   transmit chain, as `test-cw-shape` measures it (§5): `cw.c`, the tone
-  oscillator, `tx_pipeline.c`'s filter, sideband step, shift to the IF and
+  oscillator, `tx_pipeline.c`'s one-sided filter, shift to the IF and
   limiter, at full power.
 
 ![The CW maxibitx is designed to send, and what the bench measures, against the CSI mask and DL1YCF's limits](tx_cw_keying_mask.png)
@@ -127,20 +129,19 @@ The figure counts the line at exactly 150 Hz, as the bench test does
 
 | | CSI 90 Hz | CSI 150 Hz | CSI 338 Hz | DL1YCF 600 Hz | DL1YCF 900 Hz | DL1YCF 1200 Hz |
 | --- | --- | --- | --- | --- | --- | --- |
-| margin | 10.6 dB | 2.9 dB | 1.8 dB | 8.1 dB | 0.5 dB | **−12.0 dB** |
+| margin | 10.6 dB | 2.9 dB | 1.8 dB | 16.6 dB | 0.2 dB | **−12.2 dB** |
 
 - **At the CSI points it matches the design.** The keying, which is what
   the CSI mask is about, comes through the chain unchanged: the figures
   there are within half a dB of the design's.
-- **Beyond 600 Hz it stands above the design.** −88.1 dBc at −724 Hz,
-  where the design is below −99.2; −100.5 dBc at +917 Hz, where the
-  design is below −111.5; and −108.0 dBc at 1200 Hz, against the
-  design's −123.6. §9 traces these: the pipeline's sideband zero, and the
-  limiter acting on CW. Single precision isn't a cause.
-- **The oscillator's third harmonic is gone.** Until `vfo.c`'s table was
-  corrected on 6 December 2026 (§9.3), the strongest line out there was
-  the tone's third harmonic at +1397.5 Hz, −86.8 dBc: −13.2 and −33.2 dB
-  against DL1YCF's 900 and 1200 Hz limits.
+- **Beyond 900 Hz it stands above the design.** −100.2 dBc at +917 Hz,
+  where the design is below −111.5, and −107.8 dBc at 1200 Hz, against
+  the design's −123.6. What's left is the limiter trimming each element
+  by 0.005 dB (§9.3). Single precision isn't a cause.
+- **Two contributors are gone,** both fixed on 6 December 2026 (§9.3):
+  - `vfo.c`'s third harmonic, at +1397.5 Hz and −86.8 dBc, which missed
+    DL1YCF's 900 and 1200 Hz limits by 13.2 and 33.2 dB;
+  - the sideband zero, which left −88.1 dBc at −724 Hz.
 - **All of it is far below the CSI mask.** The codec's and the power
   amplifier's own floors are likely higher still. The sBitx's RF, after
   its power amplifier, is still to be measured (§7).
@@ -159,7 +160,8 @@ python3 tools/cw_mask_figure.py --bench cw_bench.csv docs/dsp_design_notes/tx_cw
 signal rather than a ramp on its own: a dot paddle held on the iambic
 keyer, keyed through `key_input.c`, `keyer.c` and `cw.c` one sample at a
 time as `sound.c` does, then through `tx_pipeline.c` — its 300–3000 Hz
-filter, sideband step, shift to the IF and limiter — to the IF the codec
+filter, which also chooses the sideband, shift to the IF and limiter — to
+the IF the codec
 is given. The spectrum is taken over 2.7 s with a 7-term Blackman-Harris
 window and normalised to the carrier.
 
@@ -171,8 +173,8 @@ At 40 WPM, before and after:
 | before, 20 dB below full power | −22.8 | **−26.0** | **−49.0** |
 | DL1YCF ramp, CW still limited, full power | −30.6 | −42.9 | −61.8 |
 | DL1YCF ramp, CW still limited, 20 dB below | −32.1 | **−39.2** | **−55.4** |
-| as built, full power | −30.6 | −42.9 | −61.7 |
-| as built, 10 and 20 dB below | −30.6 | −42.9 | −61.7 |
+| as built, full power | −30.6 | −42.9 | −61.8 |
+| as built, 10 and 20 dB below | −30.6 | −42.9 | −61.8 |
 
 **The limiter.** Until now, reduced POWER lowered the limiter's ceiling
 and let the limiter pull the unit-amplitude CW down to it. The limiter's
@@ -184,7 +186,7 @@ mask. Now `tx_pipeline.c` scales CW's input by the ceiling, on the drive
 side of the limiter (`docs/00_intro.md` §7, "Setting
 power"), so a key-down carrier sits exactly at the ceiling and the
 limiter all but never acts on CW: §9.3 finds it trims the filter's
-overshoot on each edge by 0.006 dB. The spectrum is the same at every
+overshoot on each edge by 0.005 dB. The spectrum is the same at every
 power. The
 drive follows a POWER change over 20 ms, so moving the slider during an
 element doesn't click, and while it falls the limiter still holds the
@@ -194,11 +196,12 @@ ceiling.
 
 - At 40 WPM the dot rate puts a line at exactly 150.0 Hz. The test counts
   it as beyond 150 Hz, the cautious choice; without it the figure is
-  −45.3 dBc, matching §4. The margins as built are 10.6, 2.9 and 1.7 dB.
-- Beyond 600, 900 and 1200 Hz the figures are −88.1, −100.5 and −108.0
+  −45.3 dBc, matching §4. The margins as built are 10.6, 2.9 and 1.8 dB.
+- Beyond 600, 900 and 1200 Hz the figures are −96.6, −100.2 and −107.8
   dBc: far below the CSI mask, inside DL1YCF's −80 and −100, outside his
   −120. §9 traces every contributor. Until 6 December 2026 all three were
-  −86.8 dBc, from `vfo.c`'s third harmonic (§9.3).
+  −86.8 dBc, from `vfo.c`'s third harmonic, and with that fixed −88.1,
+  −100.5 and −108.0, from the sideband zero and the limiter (§9.3).
 - At 20 WPM the margins are 10.3, 11.4 and 7.5 dB. At 60 WPM the 338 Hz
   point misses by 2 dB (−58.0 dBc): a dot there is 20 ms, almost all
   ramp, and DL1YCF's widths stop at 40 WPM. ARRL tests at 40.
@@ -452,8 +455,8 @@ everything that widens the keyed signal beyond the design of §3 and §4.
 of the C, line for line, that can switch each stage between how it is
 built and an ideal version. As built, it gives the same figures as
 `test-cw-shape` at all six limits, at the same frequencies, within
-0.3 dB (`--check`). It can also model `vfo.c` as it was before its
-table was corrected on 6 December 2026 (§9.3), which is what this trace
+0.3 dB (`--check`). It can also model `vfo.c` and `tx_pipeline.c` as they
+were before the fixes of 6 December 2026 (§9.3), which is what this trace
 first found. Everything here is 40 WPM dots at full power,
 measured as `test-cw-shape` measures: 0.37 Hz bins, the strongest line
 at or beyond each offset.
@@ -474,8 +477,9 @@ at or beyond each offset.
    - drive set to the limiter's ceiling;
    - overlap-save, N = 2048, L = 1024;
    - `fft_filter.c`'s 300–3000 Hz bandpass, Kaiser β = 5, 1025 taps,
-     designed for a real signal (both sidebands);
-   - the sideband zero, which clears the negative-frequency bins;
+     designed one-sided, so it also keeps one sideband. Until 6 December
+     2026 it was designed for a real signal (both sidebands) and followed
+     by the sideband zero, which cleared the negative-frequency bins;
    - a 467-bin rotation that puts the tone on the 22,589.4 Hz IF;
    - the inverse FFT, a sign flip on odd blocks, and twice the real part;
    - the limiter: 2 ms look-ahead and attack, 250 ms release.
@@ -506,10 +510,11 @@ at or beyond each offset.
 | 5. the same in single precision | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
 | 6. + the limiter | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
 | 7. as built before the fix: old `vfo.c`, single, limiter | −30.6 | −42.9 | −61.8 | **−86.9** | **−86.9** | **−86.9** |
-| 8. **as built now**: `vfo.c`'s table corrected | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
+| 8. `vfo.c` corrected, the sideband zero still | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
 | 9. ideal sine, the sideband chosen by the filter, no zero | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
 | 10. as 6, CW driven 0.1 dB under the ceiling | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
 | 11. all three fixes | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
+| 12. **as built now**: `vfo.c` corrected, one-sided filter | −30.6 | −42.9 | −61.8 | −96.6 | −100.2 | **−107.8** |
 
 A bold figure misses its limit. Row 1 counts the real tone's mirror image
 at −698.7 Hz: its own keying sidebands reach across 0 Hz, 700 Hz below the
@@ -552,40 +557,47 @@ mixer reads only the quadrant boundaries, where the old table gave
 receiver's level is unchanged to a millionth of a dB. The BFO's sine is
 now cleaner too.
 
-**2. The sideband zero.** This is most of what lies 600–1300 Hz from the
-carrier (rows 4 and 5).
+**2. The sideband zero. Replaced on 6 December 2026.** This was most of
+what lay 600–1300 Hz from the carrier (rows 4 and 5).
 
-- **Why it adds lines.** Overlap-save is exact for a filter no longer than
-  M = 1025 taps. Clearing the negative bins after the filter is a second,
-  brick-wall filter whose response spans the whole 2048-point block, so
-  each block's output wraps around on itself. The error repeats with every
-  1024-sample block and moves with the keying.
-- **What it costs.** Lines at −88 to −113 dBc, the strongest below the
-  carrier. It isn't
+- **Why it added lines.** Overlap-save is exact for a filter no longer
+  than M = 1025 taps. Clearing the negative bins after the filter is a
+  second, brick-wall filter whose response spans the whole 2048-point
+  block, so each block's output wrapped around on itself. The error
+  repeated with every 1024-sample block and moved with the keying.
+- **What it cost.** Lines at −88 to −113 dBc, the strongest below the
+  carrier. It wasn't
   the real tone's image: a complex tone, which has no image, shows the
   same (−90.7, −106.9 and −113.4 dBc beyond 600, 900 and 1200 Hz).
-- **The fix.** Let the windowed filter choose the sideband: design it
-  one-sided, as `fft_filter.c`'s `filter_tune()` does, and drop the zero.
-  The output is then the design exactly (row 9). The real tone's image is
-  removed too.
-- **What it needs.** `tx_pipeline.c` moved to `filter_tune_real()`
-  because `filter_tune()`'s band is positive frequencies only, which left
-  LSB nothing. A one-sided design for LSB needs the negative band, which
-  `fft_filter.c` would have to add. SSB voice goes through the same zero.
+- **The fix.** The windowed filter now chooses the sideband.
+  `tx_pipeline.c` designs two one-sided bandpasses with `fft_filter.c`'s
+  `filter_tune()`: 300 to 3000 Hz above 0 Hz for CW and USB, and the
+  same below 0 Hz for LSB, which `filter_tune()` takes as negative band
+  edges. The one the signal needs is copied into the filter when the
+  sideband changes, and the zero is gone. In the model that alone gives
+  the design (row 9). The real tone's image is in the filter's stopband,
+  about 146 dB down.
+- **On the bench.** Beyond 600 Hz the figure went from −88.1 to
+  −96.6 dBc. Beyond 900 and 1200 Hz it barely moved, −100.2 and
+  −107.8 dBc, because the limiter's trim (3, below) is now what's left
+  there (row 12). In `test-tx-pipeline`, LSB's tone on the USB side
+  dropped to −172.7 dB, against a check at −60. SSB voice and DIGITAL go
+  through the same filter.
 
-**3. The limiter acting on CW.** This adds about 6 dB beyond 900 and
-1200 Hz (rows 5 and 6).
+**3. The limiter acting on CW.** With the sideband zero gone, this is all
+that is left beyond 900 Hz (rows 9 and 12).
 
 - **Why it acts.** CW is driven at exactly the ceiling (§5). The filter's
-  response to each keyed edge overshoots that by up to 0.064%, so the
-  limiter's gain dips to 0.99936 (−0.006 dB) at the top of each element
+  response to each keyed edge overshoots that by about 0.06%, so the
+  limiter's gain dips to 0.9994 (−0.005 dB) at the top of each element
   and recovers in the space.
 - **What that does.** The dip and recovery on every element are a small
-  amplitude modulation at the keying rate, and they lift the far
-  sidebands from −106.9 to −100.8 dBc beyond 900 Hz, and from −113.4 to
-  −108.1 beyond 1200 Hz.
+  amplitude modulation at the keying rate. With the one-sided filter they
+  lift the far sidebands from the design's −111.6 to −100.2 dBc beyond
+  900 Hz, and from −123.6 to −107.8 beyond 1200 Hz. With the old
+  sideband zero they added about 6 dB to what it left (rows 5 and 6).
 - **The fix.** Drive CW 0.1 dB under the ceiling, and the limiter never
-  acts (row 10). The cost is 2% of the power.
+  acts (rows 10 and 11). The cost is 2% of the power.
 
 **Not contributors:**
 
@@ -593,10 +605,10 @@ carrier (rows 4 and 5).
 - the float cast, the bin rotation and the sign flip;
 - the real tone's image, once the filter chooses the sideband (row 9).
 
-**With all three fixed** (row 11) the samples handed to the codec are the
-design: −30.6, −42.9, −61.8, −99.2, −111.6 and −123.6 dBc, inside the CSI
-mask and DL1YCF's limits. `test-cw-shape` could then check DL1YCF's
-limits too.
+**With all three fixed** (row 11) the samples handed to the codec would be
+the design: −30.6, −42.9, −61.8, −99.2, −111.6 and −123.6 dBc, inside the
+CSI mask and DL1YCF's limits. `test-cw-shape` could then check DL1YCF's
+limits too. Two are done; the limiter's trim is the one left.
 
 ### 9.4 After the codec
 
@@ -694,12 +706,11 @@ they move.
 
 1. `vfo.c`'s table and mirror. Done, 6 December 2026.
 2. Choose the sideband with a one-sided windowed filter and drop the
-   sideband zero. This needs a negative-band design for LSB.
-3. Drive CW 0.1 dB under the ceiling.
+   sideband zero. Done, 6 December 2026.
+3. Drive CW 0.1 dB under the ceiling. For decision.
 
-With 2 and 3 as well, the samples the codec gets would be the design
-exactly. Then `test-cw-shape` could check DL1YCF's limits too. 2 and 3
-are for decision.
+With 3 as well, the samples the codec gets would be the design exactly.
+Then `test-cw-shape` could check DL1YCF's limits too.
 
 **In hardware,** where it has to be measured on the sBitx, by §7's plan
 (a second radio listening to the sBitx into a dummy load), with the

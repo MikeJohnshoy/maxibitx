@@ -18,8 +18,9 @@ already used in `antialias_filter_design.md`.
   (`tools/cw_shape.py`), with W1AW measured off the air as a worked
   example. §9 traces the signal from the envelope to the PA: three
   software contributors beyond 600 Hz (`vfo.c`'s sine table and its
-  third harmonic at −86.8 dBc, corrected 6 December 2026; the pipeline's
-  sideband zero; the limiter shaving CW by 0.006 dB), each with a fix the
+  third harmonic at −86.8 dBc, and the pipeline's sideband zero, both
+  fixed 6 December 2026 - the bandpass now chooses the sideband; and the
+  limiter shaving CW by 0.005 dB, still to decide), each with a fix the
   bench shows restores the design, and models of the DAC's noise, the crystal filter, PA
   compression and supply sag; PA compression is the likeliest way to lose
   CSI margin. Status: implemented; the sBitx's own RF still to be
