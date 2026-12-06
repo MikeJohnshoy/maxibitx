@@ -148,12 +148,13 @@ def main():
         ax.plot(fb[show], np.maximum(db[show], FLOOR_DB), color="C0", lw=0.8,
                 label="the bench: the whole transmit chain, 40 WPM dots")
         mark_margins(ax, fb, db)
-        w, at = worst(fb, db, 900)
-        ax.annotate("tone oscillator's 3rd harmonic\n%+.1f Hz, %.1f dBc" % (at, w),
-                    (at, w), textcoords="offset points", xytext=(-150, 25), fontsize=8,
+        w, at = worst(fb, db, 1200)
+        ax.annotate("the sideband zero and the limiter\n(tx_cw_keying_spectrum.md §9)\n"
+                    "%+.1f Hz, %.1f dBc" % (at, w),
+                    (at, w), textcoords="offset points", xytext=(-60, 45), fontsize=8,
                     color="C3", arrowprops=dict(arrowstyle="->", color="C3", lw=0.9))
         finish(ax, "The bench, test-cw-shape: the whole transmit chain, full power\n"
-                   "inside the CSI mask; beyond 900 Hz, over DL1YCF's limits")
+                   "inside the CSI mask; beyond 1200 Hz, over DL1YCF's limit")
     axs[-1, 0].set_xlabel("offset from the carrier, Hz")
     fig.tight_layout()
     fig.savefig(a.png, dpi=110)
