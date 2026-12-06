@@ -6,7 +6,8 @@ Status: implemented 2 November 2026. `cw.c` keys with DL1YCF's 9 ms ramp,
 the bench, and `tools/cw_shape.py` measures a CW signal off the air; §8
 is a worked example on W1AW. §4 has a figure of the CW maxibitx is
 designed to send and of what the bench measures, against the CSI mask and
-DL1YCF's limits. Not yet
+DL1YCF's limits. §9 traces the signal stage by stage, from the envelope to
+the PA, and names everything that widens it. Not yet
 measured on the air: the sBitx's real RF, through its power amplifier
 (§7).
 
@@ -130,10 +131,11 @@ The figure counts the line at exactly 150 Hz, as the bench test does
 - **At the CSI points it matches the design.** The keying, which is what
   the CSI mask is about, comes through the chain unchanged: the figures
   there are within half a dB of the design's.
-- **The tone oscillator's second harmonic.** The strongest line beyond
-  600 Hz is at +1397.5 Hz, −86.8 dBc. It is keyed like the carrier, so its
-  own keying sidebands stand beside it at ±17 Hz, −91.4 dBc. It sets the
-  margins at 600, 900 and 1200 Hz.
+- **The tone oscillator's third harmonic.** The strongest line beyond
+  600 Hz is at +1397.5 Hz, −86.8 dBc: the 698.7 Hz tone's third harmonic,
+  which the shift to the IF puts two pitches above the carrier. It is keyed
+  like the carrier, so its own keying sidebands stand beside it at ±17 Hz,
+  −91.4 dBc. It sets the margins at 600, 900 and 1200 Hz.
 - **More than the harmonic.** Beyond 600 Hz the chain's other lines stand
   well above the design's: −88.1 dBc at −724 Hz, where the design is below
   −99.2. That is still inside DL1YCF's −80. Without the harmonic, the chain
@@ -142,8 +144,8 @@ The figure counts the line at exactly 150 Hz, as the bench test does
     design's are below −111.5.
   - Beyond 1200 Hz there is a floor of lines at about −110 to −120 dBc.
 
-  Their cause hasn't been traced yet. The oscillator's other products and
-  `tx_pipeline.c`'s single-precision filter are the first suspects.
+  §9 traces them: the pipeline's sideband zero, and the limiter acting
+  on CW. Single precision isn't a cause.
 - **All of it is far below the CSI mask.** The codec's and the power
   amplifier's own floors are likely higher still. The sBitx's RF, after
   its power amplifier, is still to be measured (§7).
@@ -197,11 +199,10 @@ ceiling.
   it as beyond 150 Hz, the cautious choice; without it the figure is
   −45.3 dBc, matching §4. The margins as built are 10.6, 2.9 and 1.8 dB.
 - Beyond 600 Hz every figure is −86.8 dBc: one line at +1397.5 Hz, the
-  second harmonic of `vfo.c`'s tone oscillator. It is far below the CSI
-  mask, but above DL1YCF's −100 and −120 dBc. A cleaner oscillator could
-  remove it; the codec's and the power amplifier's own floors are likely
-  higher anyway. §4's figure shows the rest of the chain's output out
-  there, which also misses DL1YCF's limits.
+  third harmonic of `vfo.c`'s tone oscillator. It is far below the CSI
+  mask, but above DL1YCF's −100 and −120 dBc. §4's figure shows the rest
+  of the chain's output out there, which also misses DL1YCF's limits, and
+  §9 traces every contributor.
 - At 20 WPM the margins are 10.3, 11.4 and 7.5 dB. At 60 WPM the 338 Hz
   point misses by 2 dB (−58.0 dBc): a dot there is 20 ms, almost all
   ramp, and DL1YCF's widths stop at 40 WPM. ARRL tests at 40.
@@ -445,6 +446,264 @@ the figures above were taken:
   phase noise or the receiver's own floor; the steady-against-edges check
   was added for that, using medians so one stray frame can't skew it.
 
+## 9. From the envelope to the PA, stage by stage
+
+The signal is traced from `cw.c`'s envelope to the samples handed to the
+codec, and then through models of what follows. The aim is to name
+everything that widens the keyed signal beyond the design of §3 and §4.
+
+`tools/cw_chain_study/cw_chain_trace.py` does this. It is a Python model
+of the C, line for line, that can switch each stage between how it is
+built and an ideal version. As built, it gives the same figures as
+`test-cw-shape` at all six limits, at the same frequencies, within
+0.1 dB (`--check`). Everything here is 40 WPM dots at full power,
+measured as `test-cw-shape` measures: 0.37 Hz bins, the strongest line
+at or beyond each offset.
+
+### 9.1 The chain
+
+**In software**, all at 96 kHz:
+
+1. **`cw.c`, the envelope.** DL1YCF's 9 ms ramp, a table of 865 doubles,
+   walked one step a sample toward the key.
+2. **`vfo.c`, the tone.** A numerically controlled oscillator at the
+   pitch, 698.73 Hz. It has a 16-bit phase and a quarter-wave table of
+   16,385 Q30 entries.
+3. **`cw_get_sample()`.** The tone times the envelope, in double
+   precision.
+4. **`sound.c`.** The sample is cast to `float` for the pipeline.
+5. **`tx_pipeline.c`:**
+   - drive set to the limiter's ceiling;
+   - overlap-save, N = 2048, L = 1024;
+   - `fft_filter.c`'s 300–3000 Hz bandpass, Kaiser β = 5, 1025 taps,
+     designed for a real signal (both sidebands);
+   - the sideband zero, which clears the negative-frequency bins;
+   - a 467-bin rotation that puts the tone on the 22,589.4 Hz IF;
+   - the inverse FFT, a sign flip on odd blocks, and twice the real part;
+   - the limiter: 2 ms look-ahead and attack, 250 ms release.
+6. **`sound.c` again.** Scaled by the band's scale and the calibration
+   into the codec's 32-bit right channel. On 40 m at 10 W that is about
+   −32 dBFS.
+
+**In hardware:**
+
+7. **The codec.** The WM8731's DAC, and its headphone amplifier
+   (`Master` right, 95) driving the exciter.
+8. **The two mixers.** Mixer 2 with clk1 at `bfo_freq`, the 40 MHz
+   crystal filter, then Mixer 1 with clk2. Both clocks come from the
+   si5351.
+9. **The PA.** Fixed gain, and its supply.
+10. **The band low-pass filter and the T/R relays.**
+
+### 9.2 What each software stage adds
+
+| Stage | >90 | >150 | >338 | >600 | >900 | >1200 |
+| --- | --- | --- | --- | --- | --- | --- |
+| *limits* | *−20* | *−40* | *−60* | *−80* | *−100* | *−120* |
+| 0. the design: the ramp on a complex tone | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
+| 1. the ramp on an ideal sine (real audio) | −30.6 | −42.9 | −61.8 | −92.3 | −111.6 | −123.6 |
+| 2. + `vfo.c`'s oscillator as written | −30.6 | −42.9 | −61.8 | **−86.8** | **−86.8** | **−86.8** |
+| 3. + the float cast | −30.6 | −42.9 | −61.8 | **−86.8** | **−86.8** | **−86.8** |
+| 4. the pipeline: ideal sine, double, no limiter | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
+| 5. the same in single precision | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
+| 6. + the limiter | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
+| 7. **as built**: `vfo.c`, single, limiter | −30.6 | −42.9 | −61.8 | **−86.9** | **−86.9** | **−86.9** |
+| 8. as built, `vfo.c`'s table corrected | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
+| 9. ideal sine, the sideband chosen by the filter, no zero | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
+| 10. as 6, CW driven 0.1 dB under the ceiling | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
+| 11. all three fixes | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
+
+A bold figure misses its limit. Row 1 counts the real tone's mirror image
+at −698.7 Hz: its own keying sidebands reach across 0 Hz, 700 Hz below the
+carrier. The pipeline has to remove them, and row 9 shows it can.
+
+![maxibitx CW, stage by stage: the design, as built, and with the fixes](tx_cw_chain_trace.png)
+
+**Nothing changes the CSI figures.** Every stage leaves the 90, 150 and
+338 Hz points where the design puts them. Everything below happens beyond
+600 Hz, where only DL1YCF's own limits apply.
+
+### 9.3 The three contributors in software
+
+**1. `vfo.c`'s sine table: the third harmonic.** The tone's third
+harmonic is at −86.8 dBc. The shift to the IF puts it two pitches above
+the carrier, at +1397.5 Hz. Two small errors in the table cause it:
+
+- **The table's scale.** The table is built as sin(π/2 · i / 16385) for
+  i = 0 to 16384, so a quarter wave spans 16,385 steps where the phase
+  gives it 16,384. Each quadrant's sine runs slightly slow, and the error
+  resets at each quadrant boundary.
+- **The mirror.** The second and fourth quadrants are mirrored about
+  32767 and 65535 where it should be 32768 and 65536, one count off.
+
+Together they make odd harmonics: the third at −86.8 dBc, the fifth at
+−105.9 and the seventh at −97.9, with other spurs up to −119.9 dBc. Only
+the third, at 2096 Hz, falls inside the pipeline's 300–3000 Hz bandpass.
+A table built over 16,384 steps, rounded, and mirrored about 32768 and
+65536 puts every harmonic below −220 dBc. The same table also serves
+`rx_audio.c`'s BFO and `sound.c`'s mixer, which this note doesn't assess.
+
+**2. The sideband zero.** This is most of what lies 600–1300 Hz from the
+carrier (rows 4 and 5).
+
+- **Why it adds lines.** Overlap-save is exact for a filter no longer than
+  M = 1025 taps. Clearing the negative bins after the filter is a second,
+  brick-wall filter whose response spans the whole 2048-point block, so
+  each block's output wraps around on itself. The error repeats with every
+  1024-sample block and moves with the keying.
+- **What it costs.** Lines at −88 to −113 dBc, the strongest below the
+  carrier. It isn't
+  the real tone's image: a complex tone, which has no image, shows the
+  same (−90.7, −106.9 and −113.4 dBc beyond 600, 900 and 1200 Hz).
+- **The fix.** Let the windowed filter choose the sideband: design it
+  one-sided, as `fft_filter.c`'s `filter_tune()` does, and drop the zero.
+  The output is then the design exactly (row 9). The real tone's image is
+  removed too.
+- **What it needs.** `tx_pipeline.c` moved to `filter_tune_real()`
+  because `filter_tune()`'s band is positive frequencies only, which left
+  LSB nothing. A one-sided design for LSB needs the negative band, which
+  `fft_filter.c` would have to add. SSB voice goes through the same zero.
+
+**3. The limiter acting on CW.** This adds about 6 dB beyond 900 and
+1200 Hz (rows 5 and 6).
+
+- **Why it acts.** CW is driven at exactly the ceiling (§5). The filter's
+  response to each keyed edge overshoots that by up to 0.064%, so the
+  limiter's gain dips to 0.99936 (−0.006 dB) at the top of each element
+  and recovers in the space.
+- **What that does.** The dip and recovery on every element are a small
+  amplitude modulation at the keying rate, and they lift the far
+  sidebands from −106.9 to −100.8 dBc beyond 900 Hz, and from −113.4 to
+  −108.1 beyond 1200 Hz.
+- **The fix.** Drive CW 0.1 dB under the ceiling, and the limiter never
+  acts (row 10). The cost is 2% of the power.
+
+**Not contributors:**
+
+- single precision: rows 4 and 5 agree to 0.1 dB;
+- the float cast, the bin rotation and the sign flip;
+- the real tone's image, once the filter chooses the sideband (row 9).
+
+**With all three fixed** (row 11) the samples handed to the codec are the
+design: −30.6, −42.9, −61.8, −99.2, −111.6 and −123.6 dBc, inside the CSI
+mask and DL1YCF's limits. `test-cw-shape` could then check DL1YCF's
+limits too.
+
+### 9.4 After the codec
+
+`cw_chain_trace.py --hardware` takes the design's signal through models of
+what follows, one at a time. They show how big each effect could be.
+They are not measurements of the sBitx.
+
+| After the codec (models) | >90 | >150 | >338 | >600 | >900 | >1200 |
+| --- | --- | --- | --- | --- | --- | --- |
+| the design | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
+| crystal filter, carrier on its centre | −30.6 | −42.9 | −61.8 | −99.1 | −111.4 | −123.1 |
+| crystal filter, carrier 1.1 kHz off centre | −30.5 | −42.8 | −61.6 | −98.9 | −111.1 | −122.5 |
+| DAC noise at −100 dBc/Hz | −30.6 | −42.9 | −61.8 | −84.3 | −84.3 | −84.3 |
+| DAC noise at −110 dBc/Hz | −30.6 | −42.9 | −61.7 | −94.0 | −94.0 | −94.0 |
+| DAC noise at −120 dBc/Hz | −30.6 | −42.9 | −61.8 | −96.8 | −104.2 | −104.2 |
+| PA compressing 0.5 dB at key-down | −30.2 | −41.3 | −63.0 | −98.9 | −112.4 | −124.3 |
+| PA compressing 1 dB | −29.9 | −40.1 | −63.9 | −99.0 | −113.0 | −124.9 |
+| PA compressing 2 dB | −29.6 | **−39.0** | −64.4 | −98.0 | −113.5 | −125.5 |
+| PA gain halved at 3% of key-down | −29.9 | −41.0 | −60.6 | −84.9 | −100.1 | −120.6 |
+| supply sagging 1%, 10 ms | −30.5 | −42.8 | −61.7 | −98.0 | −108.9 | −124.6 |
+| supply sagging 3%, 10 ms | −30.5 | −42.7 | −61.5 | −95.9 | −105.2 | −115.0 |
+
+**The DAC's noise.**
+
+- **What the datasheet gives.** The WM8731 specifies its headphone output
+  at 97 dB SNR, A-weighted, typical, at 3.3 V and 48 kHz, over
+  20 Hz–20 kHz. Its line output is 98 dB at 96 kHz (reference 6). That is
+  about −140 dBFS in 1 Hz.
+- **How hard maxibitx drives it.** On 40 m at 10 W the samples are about
+  5.6 × 10⁷ of 2.1 × 10⁹, or −32 dBFS. It is lower on bands with smaller
+  scales (80 m about −36 dBFS) and at reduced POWER. That puts the
+  carrier about 108 dB over the DAC's noise in 1 Hz: −108 dBc/Hz.
+- **The analog gain doesn't change it.** `Master` comes after the DAC and
+  raises the noise with the signal.
+- **It is a lower bound, not a figure.** The datasheet's numbers stop at
+  20 kHz, the IF is at 22.6 kHz, and a sigma-delta DAC's noise rises out of
+  its audio band. It has to be measured.
+- **Its effect.** At −110 dBc/Hz the noise peaks at −94 dBc in these
+  0.37 Hz bins. It is nowhere near the CSI mask, but it is above DL1YCF's
+  −100 and −120. So the DAC as driven, not the software, will probably set
+  the floor 600 Hz and more from the carrier.
+- **A way to improve it.** Drive the DAC nearer full scale and turn
+  `Master` right down to suit. Each dB moved is a dB more carrier over the
+  DAC's noise, until the headphone amplifier's own noise takes over. That
+  is a change to try, after measuring.
+
+**The crystal filter** costs about 1 dB at 1200 Hz with the carrier 1.1 kHz
+off its centre, and less nearer in. Its skirts are 13 kHz away, and its
+ripple changes little across the ±1.5 kHz that matters here.
+
+**The si5351's phase noise.**
+
+- **It isn't keying.** Phase noise widens the carrier itself, key-down or
+  not. clk1 and clk2 both add theirs.
+- **Published figures.** ARRL's *QST* review found the QCX transmitter's
+  phase noise, from an Si5351A, better than −135 dBc/Hz at 10 and 50 kHz
+  out, and QRP Labs' own measurement agreed (reference 7). Figures 100 Hz
+  to 1 kHz out, which matter here, weren't found in a usable form.
+- **What size matters.** At −120 dBc/Hz close in, it would sit at about
+  DL1YCF's deepest limit and far below the CSI mask.
+- **How to check it.** §8's steady-against-edges check separates phase
+  noise from keying on a real signal.
+
+**The PA.**
+
+- **Compression is the most likely way to miss the CSI mask.** A PA
+  compressing at key-down flattens the top of each ramp and sharpens its
+  corner, and the 150 Hz point, where the margin is only 2.6 dB, feels it
+  first: 1 dB of compression leaves 0.1 dB, and 2 dB misses by 1 dB.
+- **It hasn't been measured at 10 W.** A two-tone check on a wattmeter
+  showed no sign of compression up to 5 W (`docs/00_intro.md` §7, "Known
+  limitations").
+- **A stage biased too light** cuts the foot of each ramp instead. In the
+  model the 338 Hz margin falls to 0.6 dB, and the far sidebands rise
+  14 dB.
+
+**The supply.** A 1% sag at key-down barely shows. A 3% sag costs 3.3 dB
+at 600 Hz and 8.6 dB at 1200 Hz.
+
+**The T/R switching.** `radio.c` raises the exciter feed's analog gain
+(`Master` right) after the relays have settled and drops it to 0 before
+they move.
+
+- **Normally no click.** Keyed samples rise from silence, so a gain step
+  on silence makes none.
+- **When it can click.** If the first keyed samples reach the DAC before
+  the gain is up, the first element starts with a step. `sound.c` warns
+  about that at start-up, and `MAXIBITX_TR_TIMING=1` measures it
+  ([`cw_keyer_design_study.md`](cw_keyer_design_study.md) §8). It isn't
+  modelled here.
+
+### 9.5 What this suggests
+
+Nothing has been changed; these are for decision.
+
+**In software,** where the bench can prove the result:
+
+1. Correct `vfo.c`'s table and mirror.
+2. Choose the sideband with a one-sided windowed filter and drop the
+   sideband zero. This needs a negative-band design for LSB.
+3. Drive CW 0.1 dB under the ceiling.
+
+Together they make the samples the codec gets the design exactly. Then
+`test-cw-shape` could check DL1YCF's limits too.
+
+**In hardware,** where it has to be measured on the sBitx, by §7's plan
+(a second radio listening to the sBitx into a dummy load), with the
+steady-against-edges check:
+
+- the DAC's noise at the IF, and whether driving the DAC harder and
+  `Master` lower improves it;
+- the PA's compression at the power actually used;
+- the si5351's phase noise near the carrier.
+
+The PA is the one most likely to cost CSI margin.
+
 ## References
 
 1. ARRL, "ARRL's Clean Signal Initiative", *QST*, May 2024:
@@ -457,3 +716,7 @@ the figures above were taken:
    <https://hamradio.my/understanding-arrls-clean-signal-initiative-what-it-means-for-every-hf-operator/>
 4. DL1YCF, piHPSDR, `src/transmitter.c`: <https://github.com/dl1ycf/pihpsdr>
 5. ARRL Clean Signal Initiative: <https://www.arrl.org/arrl-clean-signal-initiative>
+6. Wolfson, WM8731 audio codec data sheet, Rev 3.4, April 2004,
+   electrical characteristics (line and headphone outputs):
+   <https://www.cs.columbia.edu/%7Esedwards/classes/2008/4840/Wolfson-WM8731-audio-CODEC.pdf>
+7. QRP Labs, QCX phase noise measurements: <https://qrp-labs.com/qcx/phasenoise>

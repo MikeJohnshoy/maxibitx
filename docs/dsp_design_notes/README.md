@@ -16,7 +16,13 @@ already used in `antialias_filter_design.md`.
   what the transmit path did to the keying at reduced power, and how to
   check a signal on the bench (`test-cw-shape`) and off the air
   (`tools/cw_shape.py`), with W1AW measured off the air as a worked
-  example. Status: implemented; the sBitx's own RF still to be
+  example. §9 traces the signal from the envelope to the PA: three
+  software contributors beyond 600 Hz (`vfo.c`'s sine table and its
+  third harmonic at −86.8 dBc, the pipeline's sideband zero, the limiter
+  shaving CW by 0.006 dB), each with a fix the bench shows restores the
+  design, and models of the DAC's noise, the crystal filter, PA
+  compression and supply sag; PA compression is the likeliest way to lose
+  CSI margin. Status: implemented; the sBitx's own RF still to be
   measured.
 - [`interfaces_and_codec_bringup_notes.md`](interfaces_and_codec_bringup_notes.md)
   — why the interfaces and the codec bring-up are built as they are: the
