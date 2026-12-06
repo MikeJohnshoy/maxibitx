@@ -1197,7 +1197,7 @@ flowchart TD
     DIG["DIGITAL: USB sound card, 48 kHz<br/>or TCI audio in DIGITAL, USB, LSB"] --> UP["upsample48k.c<br/>zero-stuff, 25-tap FIR, x2"] --> SRC
     TONE["Test tones: 1 kHz, or 700 + 1900 Hz"] --> SRC
     SRC --> MON["Codec left: monitor<br/>as loud as received audio, x volume<br/>none for the mic"]
-    SRC --> PIPE["tx_pipeline.c, 1024 samples, FFT N = 2048<br/>bandpass 300 to 3000 Hz<br/>zero one sideband<br/>rotate: CW 467 bins, SSB 482 bins<br/>inverse FFT"]
+    SRC --> PIPE["tx_pipeline.c, 1024 samples, FFT N = 2048<br/>bandpass 300 to 3000 Hz, one sideband<br/>rotate: CW 467 bins, SSB 482 bins<br/>inverse FFT"]
     PIPE --> ALC["Peak limiter<br/>gain = min of 1 and ceiling / 2|x|<br/>2 ms look-ahead, 250 ms release"]
     ALC --> RE["2 x real part<br/>IF near 22.6 kHz"]
     RE --> DAC["Codec right: exciter feed<br/>x band scale x calibration<br/>Master right 95"]
@@ -1303,23 +1303,26 @@ is 96000/2048 = 46.875 Hz. For each block:
 
 1. **Forward FFT** of the block, as complex samples with the imaginary
    part zero, after the previous block's overlap.
-2. **Bandpass, 300 to 3000 Hz.** Multiplication by the frequency
-   response of a 1025-tap, linear-phase, Kaiser-windowed (β = 5)
-   bandpass filter. Its magnitude response is symmetric about 0 Hz, so
-   at this point it passes both the positive and the negative
-   frequencies of the band. This step sets
-   the transmitted bandwidth of every mode.
-3. **Sideband zero.** One half of the spectrum is set to zero: the
-   negative frequencies for CW, CWR, USB and DIGITAL, the positive ones
-   for LSB. What remains is an analytic (one-sided) signal. This is
-   where the opposite sideband is suppressed: in software, before any
-   mixing.
-4. **Bin rotate.** The whole spectrum is shifted up by a whole number of
+2. **Bandpass, 300 to 3000 Hz, one sideband.** Multiplication by the
+   frequency response of a 1025-tap Kaiser-windowed (β = 5) bandpass
+   filter, designed one-sided: it passes 300 to 3000 Hz above 0 Hz for
+   CW, CWR, USB and DIGITAL, and the same below 0 Hz for LSB, and stops
+   the other side: at least 65 dB down anywhere there, and about 146 dB
+   down where a 700 Hz tone's image falls. What
+   remains is an analytic (one-sided) signal. This step sets the
+   transmitted bandwidth of every mode, and it is where the opposite
+   sideband is suppressed: in software, before any mixing. Choosing the
+   sideband in the windowed filter, not by clearing bins afterwards,
+   keeps the filter 1025 taps long, so the overlap-save convolution
+   stays exact
+   ([`tx_cw_keying_spectrum.md`](dsp_design_notes/tx_cw_keying_spectrum.md)
+   §9.3).
+3. **Bin rotate.** The whole spectrum is shifted up by a whole number of
    bins, the frequency-domain equivalent of multiplying by a complex
    oscillator. The shift places the signal at the transmit IF, as
    described below.
-5. **Inverse FFT**, keeping the 1024 valid output samples.
-6. **Peak limiter** (below), then **twice the real part**. The real
+4. **Inverse FFT**, keeping the 1024 valid output samples.
+5. **Peak limiter** (below), then **twice the real part**. The real
    part of a one-sided signal carries half its energy, so the factor of
    2 keeps the pipeline at unity gain for a steady tone.
 
@@ -1389,9 +1392,10 @@ negative frequency gives an IF of 21,593.75 Hz and an output at
 well inside the filter's flat passband.
 
 The opposite sideband is not left to the crystal filter: it is removed
-in step 3. For CW it would appear at an IF of about 21,192 Hz, an RF
-about 1400 Hz below the carrier; on the bench it is 70 dB down, and on the
-air a receiver tuned there heard nothing.
+in step 2. For CW it would appear at an IF of about 21,192 Hz, an RF
+about 1400 Hz below the carrier. The filter puts it about 146 dB down;
+the bench's measurement sees it to below −70 dB, its own limit, and on
+the air a receiver tuned there heard nothing.
 
 ### The peak limiter and the power ceiling
 
@@ -1606,9 +1610,9 @@ to ±1.0 full scale (× 2⁻³¹) and multiplied by the mic gain, 0 to 64
 speech peaks about 3 dB into the limiter).
 
 **Through the pipeline.** The 300 to 3000 Hz bandpass sets the
-transmitted bandwidth. The sideband zero keeps the positive frequencies
-for USB or the negative ones for LSB, so the opposite sideband is
-removed before any mixing, and the SSB shift, with clk1's trim, places
+transmitted bandwidth and keeps one sideband: the positive frequencies
+for USB, the negative ones for LSB. So the opposite sideband is removed
+before any mixing, and the SSB shift, with clk1's trim, places
 the suppressed carrier on the dial. Speech, unlike CW, has a varying
 envelope. Peaks driven past the ceiling by a high mic gain are pulled
 back smoothly by the limiter, and ALC shows by how much. Raising the
