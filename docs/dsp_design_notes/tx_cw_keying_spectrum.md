@@ -7,7 +7,8 @@ the bench, and `tools/cw_shape.py` measures a CW signal off the air; §8
 is a worked example on W1AW. §4 has a figure of the CW maxibitx is
 designed to send and of what the bench measures, against the CSI mask and
 DL1YCF's limits. §9 traces the signal stage by stage, from the envelope to
-the PA, and names everything that widens it. Not yet
+the PA, and names everything that widens it. `vfo.c`'s sine table, the
+first contributor it found, was corrected on 6 December 2026. Not yet
 measured on the air: the sBitx's real RF, through its power amplifier
 (§7).
 
@@ -121,31 +122,25 @@ The figure counts the line at exactly 150 Hz, as the bench test does
 (§5), so its margin there is 2.6 dB rather than the 5.1 dB the table's
 −45.1 gives.
 
-**The bench: inside the CSI mask, but not inside DL1YCF's limits beyond
-900 Hz.**
+**The bench: inside the CSI mask, but not inside DL1YCF's limit beyond
+1200 Hz.**
 
 | | CSI 90 Hz | CSI 150 Hz | CSI 338 Hz | DL1YCF 600 Hz | DL1YCF 900 Hz | DL1YCF 1200 Hz |
 | --- | --- | --- | --- | --- | --- | --- |
-| margin | 10.6 dB | 2.9 dB | 1.8 dB | 6.8 dB | **−13.2 dB** | **−33.2 dB** |
+| margin | 10.6 dB | 2.9 dB | 1.8 dB | 8.1 dB | 0.5 dB | **−12.0 dB** |
 
 - **At the CSI points it matches the design.** The keying, which is what
   the CSI mask is about, comes through the chain unchanged: the figures
   there are within half a dB of the design's.
-- **The tone oscillator's third harmonic.** The strongest line beyond
-  600 Hz is at +1397.5 Hz, −86.8 dBc: the 698.7 Hz tone's third harmonic,
-  which the shift to the IF puts two pitches above the carrier. It is keyed
-  like the carrier, so its own keying sidebands stand beside it at ±17 Hz,
-  −91.4 dBc. It sets the margins at 600, 900 and 1200 Hz.
-- **More than the harmonic.** Beyond 600 Hz the chain's other lines stand
-  well above the design's: −88.1 dBc at −724 Hz, where the design is below
-  −99.2. That is still inside DL1YCF's −80. Without the harmonic, the chain
-  still misses his limits further out:
-  - Keying lines near 900–1100 Hz reach −100 to −106 dBc, where the
-    design's are below −111.5.
-  - Beyond 1200 Hz there is a floor of lines at about −110 to −120 dBc.
-
-  §9 traces them: the pipeline's sideband zero, and the limiter acting
-  on CW. Single precision isn't a cause.
+- **Beyond 600 Hz it stands above the design.** −88.1 dBc at −724 Hz,
+  where the design is below −99.2; −100.5 dBc at +917 Hz, where the
+  design is below −111.5; and −108.0 dBc at 1200 Hz, against the
+  design's −123.6. §9 traces these: the pipeline's sideband zero, and the
+  limiter acting on CW. Single precision isn't a cause.
+- **The oscillator's third harmonic is gone.** Until `vfo.c`'s table was
+  corrected on 6 December 2026 (§9.3), the strongest line out there was
+  the tone's third harmonic at +1397.5 Hz, −86.8 dBc: −13.2 and −33.2 dB
+  against DL1YCF's 900 and 1200 Hz limits.
 - **All of it is far below the CSI mask.** The codec's and the power
   amplifier's own floors are likely higher still. The sBitx's RF, after
   its power amplifier, is still to be measured (§7).
@@ -176,8 +171,8 @@ At 40 WPM, before and after:
 | before, 20 dB below full power | −22.8 | **−26.0** | **−49.0** |
 | DL1YCF ramp, CW still limited, full power | −30.6 | −42.9 | −61.8 |
 | DL1YCF ramp, CW still limited, 20 dB below | −32.1 | **−39.2** | **−55.4** |
-| as built, full power | −30.6 | −42.9 | −61.8 |
-| as built, 10 and 20 dB below | −30.6 | −42.9 | −61.8 |
+| as built, full power | −30.6 | −42.9 | −61.7 |
+| as built, 10 and 20 dB below | −30.6 | −42.9 | −61.7 |
 
 **The limiter.** Until now, reduced POWER lowered the limiter's ceiling
 and let the limiter pull the unit-amplitude CW down to it. The limiter's
@@ -188,7 +183,9 @@ almost 5 dB at 338 Hz at 20 dB below full power, enough to miss the
 mask. Now `tx_pipeline.c` scales CW's input by the ceiling, on the drive
 side of the limiter (`docs/00_intro.md` §7, "Setting
 power"), so a key-down carrier sits exactly at the ceiling and the
-limiter never acts on CW; the spectrum is the same at every power. The
+limiter all but never acts on CW: §9.3 finds it trims the filter's
+overshoot on each edge by 0.006 dB. The spectrum is the same at every
+power. The
 drive follows a POWER change over 20 ms, so moving the slider during an
 element doesn't click, and while it falls the limiter still holds the
 ceiling.
@@ -197,12 +194,11 @@ ceiling.
 
 - At 40 WPM the dot rate puts a line at exactly 150.0 Hz. The test counts
   it as beyond 150 Hz, the cautious choice; without it the figure is
-  −45.3 dBc, matching §4. The margins as built are 10.6, 2.9 and 1.8 dB.
-- Beyond 600 Hz every figure is −86.8 dBc: one line at +1397.5 Hz, the
-  third harmonic of `vfo.c`'s tone oscillator. It is far below the CSI
-  mask, but above DL1YCF's −100 and −120 dBc. §4's figure shows the rest
-  of the chain's output out there, which also misses DL1YCF's limits, and
-  §9 traces every contributor.
+  −45.3 dBc, matching §4. The margins as built are 10.6, 2.9 and 1.7 dB.
+- Beyond 600, 900 and 1200 Hz the figures are −88.1, −100.5 and −108.0
+  dBc: far below the CSI mask, inside DL1YCF's −80 and −100, outside his
+  −120. §9 traces every contributor. Until 6 December 2026 all three were
+  −86.8 dBc, from `vfo.c`'s third harmonic (§9.3).
 - At 20 WPM the margins are 10.3, 11.4 and 7.5 dB. At 60 WPM the 338 Hz
   point misses by 2 dB (−58.0 dBc): a dot there is 20 ms, almost all
   ramp, and DL1YCF's widths stop at 40 WPM. ARRL tests at 40.
@@ -456,7 +452,9 @@ everything that widens the keyed signal beyond the design of §3 and §4.
 of the C, line for line, that can switch each stage between how it is
 built and an ideal version. As built, it gives the same figures as
 `test-cw-shape` at all six limits, at the same frequencies, within
-0.1 dB (`--check`). Everything here is 40 WPM dots at full power,
+0.3 dB (`--check`). It can also model `vfo.c` as it was before its
+table was corrected on 6 December 2026 (§9.3), which is what this trace
+first found. Everything here is 40 WPM dots at full power,
 measured as `test-cw-shape` measures: 0.37 Hz bins, the strongest line
 at or beyond each offset.
 
@@ -502,13 +500,13 @@ at or beyond each offset.
 | *limits* | *−20* | *−40* | *−60* | *−80* | *−100* | *−120* |
 | 0. the design: the ramp on a complex tone | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
 | 1. the ramp on an ideal sine (real audio) | −30.6 | −42.9 | −61.8 | −92.3 | −111.6 | −123.6 |
-| 2. + `vfo.c`'s oscillator as written | −30.6 | −42.9 | −61.8 | **−86.8** | **−86.8** | **−86.8** |
+| 2. + `vfo.c`'s oscillator before the fix | −30.6 | −42.9 | −61.8 | **−86.8** | **−86.8** | **−86.8** |
 | 3. + the float cast | −30.6 | −42.9 | −61.8 | **−86.8** | **−86.8** | **−86.8** |
 | 4. the pipeline: ideal sine, double, no limiter | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
 | 5. the same in single precision | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
 | 6. + the limiter | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
-| 7. **as built**: `vfo.c`, single, limiter | −30.6 | −42.9 | −61.8 | **−86.9** | **−86.9** | **−86.9** |
-| 8. as built, `vfo.c`'s table corrected | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
+| 7. as built before the fix: old `vfo.c`, single, limiter | −30.6 | −42.9 | −61.8 | **−86.9** | **−86.9** | **−86.9** |
+| 8. **as built now**: `vfo.c`'s table corrected | −30.6 | −42.9 | −61.8 | −88.1 | **−100.8** | **−108.1** |
 | 9. ideal sine, the sideband chosen by the filter, no zero | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
 | 10. as 6, CW driven 0.1 dB under the ceiling | −30.6 | −42.9 | −61.8 | −88.3 | −106.9 | **−113.4** |
 | 11. all three fixes | −30.6 | −42.9 | −61.8 | −99.2 | −111.6 | −123.6 |
@@ -525,23 +523,34 @@ carrier. The pipeline has to remove them, and row 9 shows it can.
 
 ### 9.3 The three contributors in software
 
-**1. `vfo.c`'s sine table: the third harmonic.** The tone's third
-harmonic is at −86.8 dBc. The shift to the IF puts it two pitches above
-the carrier, at +1397.5 Hz. Two small errors in the table cause it:
+**1. `vfo.c`'s sine table: the third harmonic. Corrected on 6 December
+2026.** The tone's third harmonic was at −86.8 dBc. The shift to the IF
+put it two pitches above the carrier, at +1397.5 Hz. Two small errors in
+the table caused it:
 
-- **The table's scale.** The table is built as sin(π/2 · i / 16385) for
-  i = 0 to 16384, so a quarter wave spans 16,385 steps where the phase
-  gives it 16,384. Each quadrant's sine runs slightly slow, and the error
-  resets at each quadrant boundary.
-- **The mirror.** The second and fourth quadrants are mirrored about
+- **The table's scale.** The table was built as sin(π/2 · i / 16385) for
+  i = 0 to 16384, so a quarter wave spanned 16,385 steps where the phase
+  gives it 16,384. Each quadrant's sine ran slightly slow, and the error
+  reset at each quadrant boundary.
+- **The mirror.** The second and fourth quadrants were mirrored about
   32767 and 65535 where it should be 32768 and 65536, one count off.
 
-Together they make odd harmonics: the third at −86.8 dBc, the fifth at
+Together they made odd harmonics: the third at −86.8 dBc, the fifth at
 −105.9 and the seventh at −97.9, with other spurs up to −119.9 dBc. Only
-the third, at 2096 Hz, falls inside the pipeline's 300–3000 Hz bandpass.
-A table built over 16,384 steps, rounded, and mirrored about 32768 and
-65536 puts every harmonic below −220 dBc. The same table also serves
-`rx_audio.c`'s BFO and `sound.c`'s mixer, which this note doesn't assess.
+the third, at 2096 Hz, fell inside the pipeline's 300–3000 Hz bandpass.
+
+`vfo.c` now builds the table over 16,384 steps, rounds each entry to the
+nearest Q30 step, and mirrors about 32768 and 65536. Every harmonic is
+below −220 dBc. On the bench (`test-cw-shape`) the line at +1397.5 Hz is
+gone, the CSI figures are unchanged within 0.1 dB, and beyond 600, 900
+and 1200 Hz the figures went from −86.8 dBc to −88.1, −100.5 and −108.0:
+row 8, as the model predicted.
+
+The same table serves `rx_audio.c`'s BFO and `sound.c`'s fs/4 mixer. The
+mixer reads only the quadrant boundaries, where the old table gave
+2³⁰ × sin(π/2 · 16383/16385) and the new one exactly 2³⁰, so the
+receiver's level is unchanged to a millionth of a dB. The BFO's sine is
+now cleaner too.
 
 **2. The sideband zero.** This is most of what lies 600–1300 Hz from the
 carrier (rows 4 and 5).
@@ -681,17 +690,16 @@ they move.
 
 ### 9.5 What this suggests
 
-Nothing has been changed; these are for decision.
-
 **In software,** where the bench can prove the result:
 
-1. Correct `vfo.c`'s table and mirror.
+1. `vfo.c`'s table and mirror. Done, 6 December 2026.
 2. Choose the sideband with a one-sided windowed filter and drop the
    sideband zero. This needs a negative-band design for LSB.
 3. Drive CW 0.1 dB under the ceiling.
 
-Together they make the samples the codec gets the design exactly. Then
-`test-cw-shape` could check DL1YCF's limits too.
+With 2 and 3 as well, the samples the codec gets would be the design
+exactly. Then `test-cw-shape` could check DL1YCF's limits too. 2 and 3
+are for decision.
 
 **In hardware,** where it has to be measured on the sBitx, by §7's plan
 (a second radio listening to the sBitx into a dummy load), with the
