@@ -24,6 +24,10 @@
 // docs/dsp_design_notes/tx_cw_keying_spectrum.md has the background.
 //
 //   make test-cw-shape && ./test-cw-shape
+//   ./test-cw-shape --csv FILE    writes the 40 WPM, full-power spectrum
+//                                 instead (offset_hz,dbc for every bin
+//                                 within 3000 Hz of the carrier), for
+//                                 tools/cw_mask_figure.py --bench
 //
 // Links cw.c, key_input.c, keyer.c, morse.c, gpio.c, vfo.c, fft_filter.c
 // and tx_pipeline.c, with radio_get_mode() and radio_set_tx() stubbed
@@ -34,6 +38,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "cw.h"
 #include "key_input.h"
@@ -197,8 +202,32 @@ static void measure(int wpm, float ceiling, int checked) {
   free(s.db);
 }
 
-int main(void) {
+// --csv: the spectrum measure(40, 1.0f, 1) checks, every bin within
+// SEARCH_HZ of the carrier.
+static int write_csv(const char *path) {
+  FILE *f = fopen(path, "w");
+  if (!f) {
+    perror(path);
+    return 1;
+  }
+  struct shape s = keyed_spectrum(40, 1.0f);
+  long span = (long)(SEARCH_HZ / s.bin_hz);
+  fprintf(f, "offset_hz,dbc\n");
+  for (long d = -span; d <= span; d++) {
+    long b = s.carrier_bin + d;
+    if (b > 0 && b < N_FFT / 2)
+      fprintf(f, "%.3f,%.2f\n", d * s.bin_hz, s.db[b]);
+  }
+  free(s.db);
+  fclose(f);
+  printf("40 WPM, full power: spectrum written to %s\n", path);
+  return 0;
+}
+
+int main(int argc, char **argv) {
   vfo_init_phase_table();
+  if (argc == 3 && strcmp(argv[1], "--csv") == 0)
+    return write_csv(argv[2]);
 
   printf("the CSI mask at 40 WPM, at full power and reduced POWER\n");
   measure(40, 1.0f, 1);
