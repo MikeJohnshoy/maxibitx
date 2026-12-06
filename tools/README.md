@@ -40,13 +40,17 @@ each source file's header names the file itself. Run it with
 Draws the CW maxibitx is designed to send, 40 WPM dots keyed with
 `cw.c`'s ramp (DL1YCF's, 9 ms), as a line spectrum against ARRL's Clean
 Signal Initiative mask and DL1YCF's tighter limits, with each margin
-marked, and prints the margins. It makes the figure in
+marked (in red where missed), and prints the margins. With `--bench`, it
+draws below that the whole transmit chain's spectrum from
+`./test-cw-shape --csv`, on the same masks. It makes the figure in
 [`../docs/dsp_design_notes/tx_cw_keying_spectrum.md`](../docs/dsp_design_notes/tx_cw_keying_spectrum.md)
 §4. Needs `cw_shape.py` and `xtal_sweep.py` beside it, numpy and
 matplotlib.
 
 ```
-python3 tools/cw_mask_figure.py docs/dsp_design_notes/tx_cw_keying_mask.png
+make test-cw-shape && ./test-cw-shape --csv cw_bench.csv
+python3 tools/cw_mask_figure.py --bench cw_bench.csv docs/dsp_design_notes/tx_cw_keying_mask.png
+python3 tools/cw_mask_figure.py design_only.png
 ```
 
 ## `cw_shape.py`
