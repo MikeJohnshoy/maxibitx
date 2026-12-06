@@ -4,14 +4,21 @@
 // vfo.c. The phase is 16 bits (65536 counts a cycle), so a frequency is
 // set in steps of sampling_freq/65536 (1.46Hz); output is Q30 (+-2^30), from
 // a quarter-wave sine table. vfo_read() gives the sine alone (cw.c's
-// sidetone); vfo_read_iq() cosine and sine together, for quadrature mixing
-// (sound.c's fs/4 mixer, rx_audio.c's BFO).
+// sidetone and transmitted tone); vfo_read_iq() cosine and sine together, for
+// quadrature mixing (sound.c's fs/4 mixer, rx_audio.c's BFO).
+//
+// The quarter wave is 16384 phase counts: the table holds sin() at each of
+// them and at the quadrant's end, 16385 entries, rounded to the nearest Q30
+// step. The other three quadrants are read from it exactly - the second
+// mirrored about 16384 counts, the third negated, the fourth both, about
+// 49152 - so the only error is that rounding: harmonics and spurs below
+// -200dBc. docs/dsp_design_notes/tx_cw_keying_spectrum.md §9.
 
 #include "vfo.h"
 #include <math.h>
 
-// we define one more lookup table entry than needed, so that each quadrant
-// has both endpoints of a 90 degree range
+// One more entry than the quarter wave's 16384 counts, so each quadrant has
+// both endpoints of its 90 degrees: entry 16384 is the peak, 2^30.
 static int phase_table[MAX_PHASE_COUNT];
 
 // Must match the real ADC capture rate (sound.c's SAMPLE_RATE): it is what
@@ -21,8 +28,8 @@ int sampling_freq = 96000;
 // the only time we call this trig function is when we initialize the table
 void vfo_init_phase_table() {
   for (int i = 0; i < MAX_PHASE_COUNT; i++) {
-    double d = (M_PI / 2) * ((double)i) / ((double)MAX_PHASE_COUNT);
-    phase_table[i] = (int)(sin(d) * 1073741824.0);
+    double d = (M_PI / 2) * ((double)i) / ((double)(MAX_PHASE_COUNT - 1));
+    phase_table[i] = (int)lround(sin(d) * 1073741824.0);
   }
 }
 
@@ -44,11 +51,11 @@ static int vfo_lookup(int phase) {
   if (phase < 16384)
     i = phase_table[phase];
   else if (phase < 32768)
-    i = phase_table[32767 - phase];
+    i = phase_table[32768 - phase];
   else if (phase < 49152)
     i = -phase_table[phase - 32768];
   else
-    i = -phase_table[65535 - phase];
+    i = -phase_table[65536 - phase];
   return i;
 }
 
