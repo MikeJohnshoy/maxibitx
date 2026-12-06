@@ -3,8 +3,9 @@
 // The shared TX pipeline: one FFT overlap-save chain for every mode (CW,
 // USB, LSB, DIGITAL). sound.c feeds it one block of real baseband audio
 // at a time and sends its output - a real IF near 22.6kHz - to the
-// exciter. Per block: bandpass (300-3000Hz), zero one sideband, rotate
-// bins (the IF shift), inverse FFT, real part. How that IF becomes RF:
+// exciter. Per block: a bandpass that keeps one sideband (300-3000Hz
+// above 0Hz, or below it for LSB), rotate bins (the IF shift), inverse
+// FFT, real part. How that IF becomes RF:
 // docs/00_intro.md §7. Derivations and bench results:
 // docs/ARCHITECTURE.md §10 steps 4, 5 and 8.
 //
@@ -73,9 +74,9 @@
 #define TX_IF_SHIFT_SSB_HZ ((float)(TX_PIPELINE_BENCH_BFO_FREQ_HZ - TX_PIPELINE_BENCH_XTAL_CENTER_HZ))
 #define TX_IF_SHIFT_SSB_BINS ((int)(TX_IF_SHIFT_SSB_HZ / TX_PIPELINE_BIN_HZ + 0.5f))
 
-// What the pipeline is building: which half of the spectrum the
-// sideband-zero step keeps, and which IF shift places it (above). CW and
-// USB both keep the upper half but anchor different things on the dial.
+// What the pipeline is building: which sideband the bandpass keeps, and
+// which IF shift places it (above). CW and USB both keep the upper
+// sideband but anchor different things on the dial.
 enum tx_pipeline_signal {
 	TX_PIPELINE_CW,  // upper half, the keyed tone on the dial
 	TX_PIPELINE_USB, // upper half, carrier on the dial - also DIGITAL
@@ -115,6 +116,12 @@ struct tx_pipeline {
 	struct filter *filt;
 	complex float *rotate_scratch; // N-point scratch for the bin rotate, so
 	                                // the audio path never mallocs
+	// Each sideband's N-point bandpass, designed one-sided
+	// (tx_pipeline_retune()); the one the signal needs is copied into
+	// filt->fir_coeff. lower_loaded says which is there.
+	complex float *upper_coeff;
+	complex float *lower_coeff;
+	int lower_loaded;
 	long block_count; // blocks processed - drives the phase correction in
 	                   // tx_pipeline_process_block()
 
@@ -136,13 +143,21 @@ struct tx_pipeline {
 	                             // below 0 until the first CW block
 };
 
-// Allocates the pipeline and tunes its filter to 300-3000Hz, keeping both
-// the positive and negative images (filter_tune_real()) so either
-// sideband is available to the sideband-zero step.
+// Allocates the pipeline and designs its two bandpasses, 300-3000Hz
+// above 0Hz (CW, USB) and below it (LSB).
+//
+// The bandpass selects the sideband itself: each is a one-sided windowed
+// design (fft_filter.h's filter_tune()), so the other sideband's audio -
+// a real tone's image at -f - is in its stopband. Clearing the unwanted
+// bins after a two-sided filter instead would make the filter longer than
+// overlap-save allows, and each block would wrap onto itself
+// (tx_cw_keying_spectrum.md §9.3).
 struct tx_pipeline *tx_pipeline_new(void);
 
-// Re-tunes the passband. Safe at any time - it only replaces the filter
-// coefficients, not the overlap-save state. Currently unused.
+// Redesigns both bandpasses for low_hz..high_hz of audio. Only replaces
+// filter coefficients, not the overlap-save state; but it plans FFTs and
+// allocates, so not from the audio thread. Currently unused after
+// tx_pipeline_new().
 int tx_pipeline_retune(struct tx_pipeline *p, float low_hz, float high_hz, float fs_hz);
 
 // Processes one TX_PIPELINE_BLOCK_LEN block of real baseband audio

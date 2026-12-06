@@ -24,11 +24,9 @@
 //   *old* direct-NCO scheme's fixed, much larger 700Hz one (cw.c's
 //   TX_IF_OFFSET_HZ comment /
 //   docs/dsp_design_notes/tx_direct_to_dac_cw_history.md).
-// Case B - image rejection at the FFT-domain sideband-zero step: the
-//   central docs/ARCHITECTURE.md §4 claim, CW's own slice of it - same
-//   "without the zero, both sides survive; with it, one drops hard"
-//   structure as fft_filter_test.c's case C, but using CW_PITCH_HZ's
-//   real, non-bin-aligned 700Hz rather than a substituted bin-aligned
+// Case B - the other sideband: the bandpass is one-sided, so the CW
+//   tone's image at -CW_PITCH_HZ must be gone from the output, using
+//   CW_PITCH_HZ's real, non-bin-aligned 700Hz rather than a bin-aligned
 //   stand-in - see measure_tone()'s comment for how leakage is handled
 //   instead (long coherent integration, not a fudged test frequency).
 // Case C - block-boundary sanity check for a keying transition (§9):
@@ -166,72 +164,6 @@ static double measure_tone(struct tx_pipeline *p, enum tx_pipeline_signal sig,
 	                        settle_blocks, measure_blocks);
 }
 
-// Case B's "without the zero" control path - built directly on
-// fft_filter.h's struct filter (bypassing tx_pipeline.c entirely, same
-// way fft_filter_test.c's own case C worked directly with struct filter
-// rather than needing a production module to expose a "skip this step"
-// backdoor real callers will never want).
-static void raw_zero_negative(complex float *freq, int N)
-{
-	for (int i = N / 2 + 1; i < N; i++)
-		freq[i] = 0;
-}
-
-static void raw_rotate(complex float *freq, int N, int shift_bins, complex float *scratch)
-{
-	// See tx_pipeline.c's rotate_bins() comment for why this guard is
-	// here (a GCC -Wstringop-overflow false positive, not a real bounds
-	// issue - N is always TX_PIPELINE_N at this function's call sites).
-	if (N <= 0)
-		return;
-	memcpy(scratch, freq, (size_t)N * sizeof(complex float));
-	for (int i = 0; i < N; i++)
-		freq[(i + shift_bins + N) % N] = scratch[i];
-}
-
-static double measure_raw(struct filter *f, int apply_zero, double measure_hz,
-                           int settle_blocks, int measure_blocks)
-{
-	complex float in_c[TX_PIPELINE_BLOCK_LEN], out_c[TX_PIPELINE_BLOCK_LEN];
-	complex float scratch[TX_PIPELINE_N];
-	float out_r[TX_PIPELINE_BLOCK_LEN];
-	double phase = 0;
-	double phase_inc = 2.0 * M_PI * CW_PITCH_HZ / TEST_FS;
-	struct demod d;
-	demod_init(&d, measure_hz);
-
-	for (int b = 0; b < settle_blocks + measure_blocks; b++) {
-		for (int i = 0; i < TX_PIPELINE_BLOCK_LEN; i++) {
-			in_c[i] = (float)cos(phase);
-			phase += phase_inc;
-			if (phase > 2.0 * M_PI)
-				phase -= 2.0 * M_PI;
-		}
-		filter_forward(f, in_c);
-		if (apply_zero)
-			raw_zero_negative(f->freq, f->N);
-		raw_rotate(f->freq, f->N, TX_IF_SHIFT_CW_BINS, scratch);
-		filter_inverse(f, out_c);
-		// Same per-block phase-continuity correction
-		// tx_pipeline_process_block() applies (tx_pipeline.c) - without
-		// it this control path has the identical -97.75dB-style bug,
-		// which would corrupt this case's "wanted" measurement the same
-		// way it corrupted Case A before that fix, not just the
-		// "image"/rejection numbers this case is actually about.
-		int flip = (TX_IF_SHIFT_CW_BINS % 2 != 0) && (b % 2 != 0);
-		// Same x2 "recover the discarded sideband's amplitude" factor
-		// tx_pipeline_process_block() applies (tx_pipeline.c) - without
-		// it this case's own "wanted, with zero" reading would show the
-		// same -6.02dB tx_pipeline.c's comment describes, not the ~0dB
-		// this case expects to match Case A.
-		for (int i = 0; i < TX_PIPELINE_BLOCK_LEN; i++)
-			out_r[i] = (flip ? -2.0f : 2.0f) * crealf(out_c[i]);
-		if (b >= settle_blocks)
-			demod_feed(&d, out_r, TX_PIPELINE_BLOCK_LEN);
-	}
-	return demod_mag(&d);
-}
-
 // Case E: runs tone_gen.c's output in mode m through the pipeline (upper
 // sideband), then reports the level at each of the n IF frequencies in
 // hz[] (into mags[], unit = a full-scale tone) and the output's peak
@@ -332,37 +264,26 @@ int main(void)
 		tx_pipeline_free(p);
 	}
 
-	// --- Case B: image rejection at the sideband-zero step ------------
-	// A wide, SYMMETRIC +-3000Hz passband here, deliberately NOT the
-	// real 300-3000Hz CW/USB one Case A/tx_pipeline_new() use: the real
-	// passband is one-sided by construction, so it would already
-	// suppress the -700Hz content mostly by itself, the same way
-	// fft_filter_test.c's own case C picked a symmetric passband
-	// specifically so the filter alone genuinely can't distinguish
-	// +700Hz from -700Hz - only the explicit zero step can. Testing
-	// "what the zero step buys you" against the asymmetric production
-	// passband would just be re-measuring the passband's own asymmetry.
+	// --- Case B: the other sideband -----------------------------------
+	// A real tone has an image at -CW_PITCH_HZ, which the CW rotation
+	// would put at target_image, 2 x CW_PITCH_HZ below the wanted tone.
+	// The bandpass is one-sided, so the image is in its stopband (about
+	// -146 dB there). The coherent demodulation can't see that deep:
+	// over 64 blocks the 0 dB wanted tone, 1400 Hz away, leaks into it at
+	// about -70 dB, so -60 dB is what this checks.
 	{
-		struct filter *f = filter_new(TX_PIPELINE_BLOCK_LEN, TX_PIPELINE_IMPULSE_LEN);
-		filter_tune(f, -3000.0f / TEST_FS, 3000.0f / TEST_FS, TX_PIPELINE_KAISER_BETA);
+		struct tx_pipeline *p = tx_pipeline_new();
+		double wanted = measure_tone(p, TX_PIPELINE_CW, target_wanted, 8, 64);
+		tx_pipeline_free(p);
+		p = tx_pipeline_new();
+		double image = measure_tone(p, TX_PIPELINE_CW, target_image, 8, 64);
+		tx_pipeline_free(p);
 
-		double wanted_no_zero = measure_raw(f, 0, target_wanted, 8, 64);
-		double image_no_zero  = measure_raw(f, 0, target_image, 8, 64);
-		double wanted_zeroed  = measure_raw(f, 1, target_wanted, 8, 64);
-		double image_zeroed   = measure_raw(f, 1, target_image, 8, 64);
-
-		printf("\nB. Image rejection - wanted %.3f Hz vs. the %.3f Hz mirror location the\n",
-		       target_wanted, target_image);
-		printf("   old un-zeroed spectrum would also put energy at:\n");
-		printf("   without bin-zero: wanted %.2f dB, image %.2f dB (want: comparable - filter alone can't separate them)\n",
-		       to_db(wanted_no_zero, 1.0), to_db(image_no_zero, 1.0));
-		printf("   with    bin-zero: wanted %.2f dB, image %.2f dB (want: wanted ~0dB, image very deep)\n",
-		       to_db(wanted_zeroed, 1.0), to_db(image_zeroed, 1.0));
-		check(fabs(to_db(wanted_no_zero, 1.0) - to_db(image_no_zero, 1.0)) <= 0.5,
-		      "without bin-zero, wanted and image differ by more than 0.5 dB");
-		check(fabs(to_db(wanted_zeroed, 1.0)) <= 0.1, "bin-zero moved the wanted tone");
-		check(to_db(image_zeroed, 1.0) <= -60.0, "bin-zero left the image above -60 dB");
-		filter_free(f);
+		printf("\nB. The other sideband - the tone's image would land at %.3f Hz\n", target_image);
+		printf("   wanted %.2f dB (want ~0 dB), image %.1f dB (want: below -60 dB)\n",
+		       to_db(wanted, 1.0), to_db(image, 1.0));
+		check(fabs(to_db(wanted, 1.0)) <= 0.1, "the wanted tone moved");
+		check(to_db(image, 1.0) <= -60.0, "the tone's image above -60 dB");
 	}
 
 	// --- Case C: block-boundary sanity check for a keying transition --

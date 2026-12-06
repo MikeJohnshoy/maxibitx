@@ -17,7 +17,7 @@
 //
 // Case A - passband gain & real-output verification: confirms the
 //   filter passes a tone at its own tuned pitch at ~0dB (unlike
-//   tx_pipeline.c's one-sided sideband-zero step, this filter's
+//   tx_pipeline.c's one-sided passband, this filter's
 //   filter_tune_real() passband is mirrored/symmetric, so - unlike
 //   tx_pipeline.c - NO x2 gain correction should be needed here; this
 //   case checks that directly, by inspecting the pre-crealf() complex

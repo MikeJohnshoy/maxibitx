@@ -2,7 +2,7 @@
 //
 // See rx_filter.h for what this is and why it needs its own module
 // (distinct from tx_pipeline.c) and its own, much larger impulse length
-// than TX's. Unlike tx_pipeline.c, there is no sideband-zero step and no
+// than TX's. Unlike tx_pipeline.c, there is no one-sided passband and no
 // bin-rotate here - this filter shapes a real signal's spectrum in
 // place, it doesn't build an analytic signal or move it to an IF - so
 // this file is close to a thin wrapper around fft_filter.c's own
@@ -75,8 +75,8 @@ void rx_filter_process_block(struct rx_filter *r, const float *in, float *out)
 	// frequency) by construction, so applying it to a real input should
 	// leave only a negligible floating-point imaginary residue here, not
 	// a real halved-amplitude artifact the way tx_pipeline.c's one-sided
-	// sideband-zero step deliberately produces (and corrects for with an
-	// explicit x2) - see rx_filter_test.c's Case A, which checks that
+	// passband deliberately produces (and corrects for with an explicit
+	// x2) - see rx_filter_test.c's Case A, which checks that
 	// residual directly rather than just assuming it away.
 	for (int i = 0; i < RX_FILTER_BLOCK_LEN; i++)
 		out[i] = crealf(out_c[i]);

@@ -111,8 +111,8 @@ int filter_min_phase(struct filter *f);
 // `in`'s L new complex samples, forward-FFTs the result, and multiplies
 // by fir_coeff - all unconditional, mode-independent passband work.
 // Leaves the N-point result in f->freq for the caller to inspect or
-// further modify (e.g. zero one sideband's half of the bins, rotate to
-// an IF - see docs/ARCHITECTURE.md §5) before calling filter_inverse().
+// further modify (e.g. rotate to an IF - see docs/ARCHITECTURE.md §5)
+// before calling filter_inverse().
 // Also updates history for the next call, from this call's own input.
 void filter_forward(struct filter *f, const complex float *in);
 
@@ -122,7 +122,7 @@ void filter_forward(struct filter *f, const complex float *in);
 // exists to discard), and writes the remaining L valid samples to
 // out[]. Together, filter_forward()+filter_inverse() is one block of
 // overlap-save convolution; splitting them in two is what lets a caller
-// (SSB TX's sideband zero, an IF bin-rotate) act in between without the
+// (SSB TX's IF bin-rotate) act in between without the
 // filter itself knowing anything about modes.
 void filter_inverse(struct filter *f, complex float *out);
 

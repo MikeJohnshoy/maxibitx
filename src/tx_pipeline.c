@@ -1,8 +1,8 @@
 // tx_pipeline.c
 //
 // See tx_pipeline.h for what this is and the IF-shift derivation. This
-// file adds the two steps fft_filter.c doesn't provide: the sideband
-// zero and the bin rotate.
+// file adds what fft_filter.c doesn't provide: a bandpass for each
+// sideband, swapped in as the signal needs, and the bin rotate.
 
 #include <math.h>
 #include <stdio.h>
@@ -25,12 +25,12 @@ struct tx_pipeline *tx_pipeline_new(void)
 	       flags == FFTW_MEASURE ? " - MAXIBITX_TX_PIPELINE_FFTW_MEASURE set, expect a slower startup" : "");
 
 	p->filt = filter_new_ex(TX_PIPELINE_BLOCK_LEN, TX_PIPELINE_IMPULSE_LEN, flags);
-	// filter_tune_real(), not filter_tune(): see tx_pipeline_retune().
-	filter_tune_real(p->filt, 300.0f / TX_PIPELINE_FS_HZ, 3000.0f / TX_PIPELINE_FS_HZ,
-	                  TX_PIPELINE_KAISER_BETA);
-	// Plain malloc: only memcpy'd by rotate_bins(), never passed to FFTW,
-	// so FFTW's alignment isn't needed.
+	// Plain malloc, all three: only memcpy'd, never passed to FFTW, so
+	// FFTW's alignment isn't needed.
 	p->rotate_scratch = malloc(p->filt->N * sizeof(complex float));
+	p->upper_coeff = malloc(p->filt->N * sizeof(complex float));
+	p->lower_coeff = malloc(p->filt->N * sizeof(complex float));
+	tx_pipeline_retune(p, 300.0f, 3000.0f, TX_PIPELINE_FS_HZ);
 	p->block_count = 0;
 
 	// This board's values replace these once sound.c has read
@@ -51,25 +51,32 @@ struct tx_pipeline *tx_pipeline_new(void)
 
 int tx_pipeline_retune(struct tx_pipeline *p, float low_hz, float high_hz, float fs_hz)
 {
-	// filter_tune_real(), not filter_tune(). filter_tune()'s passband is
-	// one-sided (positive frequencies only), which leaves nothing for
-	// TX_PIPELINE_LSB to keep - LSB put out 0W on air until this changed
-	// (ARCHITECTURE.md §10 step 8; tx_pipeline_test.c Case D).
-	return filter_tune_real(p->filt, low_hz / fs_hz, high_hz / fs_hz, TX_PIPELINE_KAISER_BETA);
+	// Each sideband's band designed on its own, one-sided (filter_tune()):
+	// the upper +low..+high, the lower -high..-low. The windowed design
+	// keeps the filter M taps long, so overlap-save stays exact.
+	struct filter *f = p->filt;
+	size_t bytes = (size_t)f->N * sizeof(complex float);
+	if (filter_tune(f, -high_hz / fs_hz, -low_hz / fs_hz, TX_PIPELINE_KAISER_BETA) < 0)
+		return -1;
+	memcpy(p->lower_coeff, f->fir_coeff, bytes);
+	if (filter_tune(f, low_hz / fs_hz, high_hz / fs_hz, TX_PIPELINE_KAISER_BETA) < 0)
+		return -1;
+	memcpy(p->upper_coeff, f->fir_coeff, bytes);
+	p->lower_loaded = 0; // fir_coeff holds the upper band now
+	return 0;
 }
 
-// Sideband zero. Bins n <= N/2 are positive frequencies (kept for CW and
-// USB); n > N/2 are negative (kept for LSB), the same convention as
-// filter_tune().
-static void zero_sideband(complex float *freq, int N, enum tx_pipeline_signal signal)
+// Loads the band the signal keeps into the filter: the lower for LSB, the
+// upper for CW and USB. Copies only when the sideband changes, which is at
+// a mode change, not per block.
+static void select_sideband(struct tx_pipeline *p, enum tx_pipeline_signal signal)
 {
-	if (signal != TX_PIPELINE_LSB) {
-		for (int i = N / 2 + 1; i < N; i++)
-			freq[i] = 0;
-	} else {
-		for (int i = 0; i <= N / 2; i++)
-			freq[i] = 0;
-	}
+	int lower = (signal == TX_PIPELINE_LSB);
+	if (lower == p->lower_loaded)
+		return;
+	memcpy(p->filt->fir_coeff, lower ? p->lower_coeff : p->upper_coeff,
+	       (size_t)p->filt->N * sizeof(complex float));
+	p->lower_loaded = lower;
 }
 
 // Circularly rotates the N-point spectrum by shift_bins - the frequency-
@@ -108,8 +115,8 @@ static void limit_and_emit(struct tx_pipeline *p, const complex float *out_c,
 
 	for (int i = 0; i < TX_PIPELINE_BLOCK_LEN; i++) {
 		// The envelope of the real signal below: out_c is analytic here
-		// (the sideband zero left a one-sided spectrum), so its magnitude
-		// is what the exciter will radiate.
+		// (the bandpass passed one sideband only), so its magnitude is
+		// what the exciter will radiate.
 		float env = 2.0f * cabsf(out_c[i]);
 		float target = (env > ceiling) ? ceiling / env : 1.0f;
 
@@ -174,8 +181,8 @@ void tx_pipeline_process_block(struct tx_pipeline *p, enum tx_pipeline_signal si
 	// the IF placement comment in tx_pipeline.h.
 	int shift_bins = (signal == TX_PIPELINE_CW) ? p->cw_shift_bins : p->ssb_shift_bins;
 
+	select_sideband(p, signal);
 	filter_forward(f, in_c);
-	zero_sideband(f->freq, f->N, signal);
 	rotate_bins(f->freq, f->N, shift_bins, p->rotate_scratch);
 	filter_inverse(f, out_c);
 
@@ -195,8 +202,8 @@ void tx_pipeline_process_block(struct tx_pipeline *p, enum tx_pipeline_signal si
 
 	// The real part of the rotated one-sided spectrum is the real IF
 	// waveform. x2 because a real tone's energy is split evenly between +f
-	// and -f and the sideband zero discarded one half; without it the
-	// output is -6.02dB. Keeps the pipeline unity-gain, so power
+	// and -f and the bandpass kept one half; without it the output is
+	// -6.02dB. Keeps the pipeline unity-gain, so power
 	// calibration (sound.c's TX_GAIN_CORRECTION) doesn't have to absorb it.
 	limit_and_emit(p, out_c, flip ? -2.0f : 2.0f, out);
 }
@@ -259,5 +266,7 @@ void tx_pipeline_free(struct tx_pipeline *p)
 {
 	filter_free(p->filt);
 	free(p->rotate_scratch);
+	free(p->upper_coeff);
+	free(p->lower_coeff);
 	free(p);
 }

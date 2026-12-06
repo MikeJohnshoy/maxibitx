@@ -316,8 +316,8 @@ void filter_forward(struct filter *f, const complex float *in)
 	fftwf_execute(f->plan_fwd);
 
 	// Unconditional passband multiply - every mode gets this; anything
-	// mode-specific (sideband zeroing, an IF bin-rotate) is the caller's
-	// job on f->freq before filter_inverse() runs.
+	// mode-specific (an IF bin-rotate) is the caller's job on f->freq
+	// before filter_inverse() runs.
 	for (int i = 0; i < f->N; i++)
 		f->freq[i] *= f->fir_coeff[i];
 }

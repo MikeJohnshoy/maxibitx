@@ -9,7 +9,7 @@
 // The signal is the radio's own: a dot paddle held on the iambic keyer, so
 // a string of dots, keyed through key_input.c, keyer.c and cw.c's envelope
 // one sample at a time as sound.c does, then through tx_pipeline.c - its
-// 300-3000 Hz filter, sideband step, shift to the IF and limiter - to the
+// one-sided 300-3000 Hz filter, shift to the IF and limiter - to the
 // real IF sound.c hands the codec. Its spectrum is the line spectrum of a
 // periodic signal, taken over 2.7 s with a 7-term Blackman-Harris window
 // (sidelobes below -180 dB) and normalised to the carrier line, so each

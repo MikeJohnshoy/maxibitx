@@ -103,7 +103,7 @@ int rx_filter_set_min_phase(struct rx_filter *r, int on);
 // demodulated audio (rx_audio.c stage 2's output) through the shared
 // filter: forward FFT, unconditional passband multiply (both mirrored
 // halves - filter_tune_real()), inverse FFT, real-part extraction. No
-// sideband-zero step and no bin-rotate here (unlike tx_pipeline.c) -
+// one-sided passband and no bin-rotate here (unlike tx_pipeline.c) -
 // this filter shapes a signal in place, it doesn't move or split one -
 // so there's no analogous phase-continuity correction needed either
 // (see tx_pipeline.c's own comment on where that requirement comes
