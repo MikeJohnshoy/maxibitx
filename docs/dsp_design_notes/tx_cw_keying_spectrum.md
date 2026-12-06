@@ -4,8 +4,10 @@ Status: implemented 2 November 2026. `cw.c` keys with DL1YCF's 9 ms ramp,
 `tx_pipeline.c` drives CW at the power ceiling instead of limiting it,
 `make test-cw-shape` checks the transmitted spectrum against the mask on
 the bench, and `tools/cw_shape.py` measures a CW signal off the air; §8
-is a worked example on W1AW. Not yet measured on the air: the sBitx's
-real RF, through its power amplifier (§7).
+is a worked example on W1AW. §4 has a figure of the CW maxibitx is
+designed to send, against the CSI mask and DL1YCF's limits. Not yet
+measured on the air: the sBitx's real RF, through its power amplifier
+(§7).
 
 ## 1. The goal
 
@@ -94,6 +96,31 @@ much as the length: the old shape stretched to 9 ms still misses at
 150 Hz by 4 dB. Under the offset reading of §2, the old 5 ms ramp passed,
 with 3.5 dB to spare at 300 Hz; that reading, used before this note, made
 the old ramp look adequate.
+
+**The signal maxibitx is designed to send.** 40 WPM dots, keyed with
+`cw.c`'s envelope (DL1YCF's 9 ms ramp, walked a table step a sample as
+`cw.c` walks it), against the CSI mask and DL1YCF's own tighter limits:
+
+![The CW maxibitx is designed to send, inside the CSI mask and DL1YCF's limits](tx_cw_keying_mask.png)
+
+- **Every line is clear of both masks.** The margins are 10.2, 2.6 and
+  1.7 dB at the CSI mask's 90, 150 and 338 Hz. At DL1YCF's 600, 900 and
+  1200 Hz they are 19.2, 11.5 and 3.3 dB.
+- **The 150 Hz margin.** The figure counts the line at exactly 150 Hz, as
+  the bench test does (§5), so its margin there is 2.6 dB rather than the
+  5.1 dB the table's −45.1 gives.
+- **The whole transmit chain matches it on the bench.** Its figures at the
+  CSI points are within a dB of these (§5). The one line it adds is the
+  tone oscillator's second harmonic at +1397.5 Hz, −86.8 dBc. That is far
+  below the CSI mask, but above DL1YCF's −100 and −120 dBc.
+- **The sBitx's own RF, after its power amplifier, is still to be
+  measured** (§7).
+
+`tools/cw_mask_figure.py` draws it from `cw_shape.py`'s ramp and masks:
+
+```
+python3 tools/cw_mask_figure.py docs/dsp_design_notes/tx_cw_keying_mask.png
+```
 
 ## 5. What the radio sends
 
