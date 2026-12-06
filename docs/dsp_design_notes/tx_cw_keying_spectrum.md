@@ -5,7 +5,8 @@ Status: implemented 2 November 2026. `cw.c` keys with DL1YCF's 9 ms ramp,
 `make test-cw-shape` checks the transmitted spectrum against the mask on
 the bench, and `tools/cw_shape.py` measures a CW signal off the air; §8
 is a worked example on W1AW. §4 has a figure of the CW maxibitx is
-designed to send, against the CSI mask and DL1YCF's limits. Not yet
+designed to send and of what the bench measures, against the CSI mask and
+DL1YCF's limits. Not yet
 measured on the air: the sBitx's real RF, through its power amplifier
 (§7).
 
@@ -97,29 +98,62 @@ much as the length: the old shape stretched to 9 ms still misses at
 with 3.5 dB to spare at 300 Hz; that reading, used before this note, made
 the old ramp look adequate.
 
-**The signal maxibitx is designed to send.** 40 WPM dots, keyed with
-`cw.c`'s envelope (DL1YCF's 9 ms ramp, walked a table step a sample as
-`cw.c` walks it), against the CSI mask and DL1YCF's own tighter limits:
+**The signal maxibitx is designed to send, and what the bench sends.**
+Both are 40 WPM dots against the CSI mask and DL1YCF's own tighter limits.
 
-![The CW maxibitx is designed to send, inside the CSI mask and DL1YCF's limits](tx_cw_keying_mask.png)
+- **Above, the design.** The dots are keyed with `cw.c`'s envelope,
+  DL1YCF's 9 ms ramp, walked a table step a sample as `cw.c` walks it.
+- **Below, the bench.** The same dots go through the radio's whole
+  transmit chain, as `test-cw-shape` measures it (§5): `cw.c`, the tone
+  oscillator, `tx_pipeline.c`'s filter, sideband step, shift to the IF and
+  limiter, at full power.
 
-- **Every line is clear of both masks.** The margins are 10.2, 2.6 and
-  1.7 dB at the CSI mask's 90, 150 and 338 Hz. At DL1YCF's 600, 900 and
-  1200 Hz they are 19.2, 11.5 and 3.3 dB.
-- **The 150 Hz margin.** The figure counts the line at exactly 150 Hz, as
-  the bench test does (§5), so its margin there is 2.6 dB rather than the
-  5.1 dB the table's −45.1 gives.
-- **The whole transmit chain matches it on the bench.** Its figures at the
-  CSI points are within a dB of these (§5). The one line it adds is the
-  tone oscillator's second harmonic at +1397.5 Hz, −86.8 dBc. That is far
-  below the CSI mask, but above DL1YCF's −100 and −120 dBc.
-- **The sBitx's own RF, after its power amplifier, is still to be
-  measured** (§7).
+![The CW maxibitx is designed to send, and what the bench measures, against the CSI mask and DL1YCF's limits](tx_cw_keying_mask.png)
 
-`tools/cw_mask_figure.py` draws it from `cw_shape.py`'s ramp and masks:
+**The design: every line is clear of both masks.**
+
+| | CSI 90 Hz | CSI 150 Hz | CSI 338 Hz | DL1YCF 600 Hz | DL1YCF 900 Hz | DL1YCF 1200 Hz |
+| --- | --- | --- | --- | --- | --- | --- |
+| margin | 10.2 dB | 2.6 dB | 1.7 dB | 19.2 dB | 11.5 dB | 3.3 dB |
+
+The figure counts the line at exactly 150 Hz, as the bench test does
+(§5), so its margin there is 2.6 dB rather than the 5.1 dB the table's
+−45.1 gives.
+
+**The bench: inside the CSI mask, but not inside DL1YCF's limits beyond
+900 Hz.**
+
+| | CSI 90 Hz | CSI 150 Hz | CSI 338 Hz | DL1YCF 600 Hz | DL1YCF 900 Hz | DL1YCF 1200 Hz |
+| --- | --- | --- | --- | --- | --- | --- |
+| margin | 10.6 dB | 2.9 dB | 1.8 dB | 6.8 dB | **−13.2 dB** | **−33.2 dB** |
+
+- **At the CSI points it matches the design.** The keying, which is what
+  the CSI mask is about, comes through the chain unchanged: the figures
+  there are within half a dB of the design's.
+- **The tone oscillator's second harmonic.** The strongest line beyond
+  600 Hz is at +1397.5 Hz, −86.8 dBc. It is keyed like the carrier, so its
+  own keying sidebands stand beside it at ±17 Hz, −91.4 dBc. It sets the
+  margins at 600, 900 and 1200 Hz.
+- **More than the harmonic.** Beyond 600 Hz the chain's other lines stand
+  well above the design's: −88.1 dBc at −724 Hz, where the design is below
+  −99.2. That is still inside DL1YCF's −80. Without the harmonic, the chain
+  still misses his limits further out:
+  - Keying lines near 900–1100 Hz reach −100 to −106 dBc, where the
+    design's are below −111.5.
+  - Beyond 1200 Hz there is a floor of lines at about −110 to −120 dBc.
+
+  Their cause hasn't been traced yet. The oscillator's other products and
+  `tx_pipeline.c`'s single-precision filter are the first suspects.
+- **All of it is far below the CSI mask.** The codec's and the power
+  amplifier's own floors are likely higher still. The sBitx's RF, after
+  its power amplifier, is still to be measured (§7).
+
+`tools/cw_mask_figure.py` draws the figure, the design from `cw_shape.py`'s
+ramp and the bench from `test-cw-shape --csv`:
 
 ```
-python3 tools/cw_mask_figure.py docs/dsp_design_notes/tx_cw_keying_mask.png
+make test-cw-shape && ./test-cw-shape --csv cw_bench.csv
+python3 tools/cw_mask_figure.py --bench cw_bench.csv docs/dsp_design_notes/tx_cw_keying_mask.png
 ```
 
 ## 5. What the radio sends
@@ -166,7 +200,8 @@ ceiling.
   second harmonic of `vfo.c`'s tone oscillator. It is far below the CSI
   mask, but above DL1YCF's −100 and −120 dBc. A cleaner oscillator could
   remove it; the codec's and the power amplifier's own floors are likely
-  higher anyway.
+  higher anyway. §4's figure shows the rest of the chain's output out
+  there, which also misses DL1YCF's limits.
 - At 20 WPM the margins are 10.3, 11.4 and 7.5 dB. At 60 WPM the 338 Hz
   point misses by 2 dB (−58.0 dBc): a dot there is 20 ms, almost all
   ramp, and DL1YCF's widths stop at 40 WPM. ARRL tests at 40.
