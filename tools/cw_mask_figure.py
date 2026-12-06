@@ -149,7 +149,7 @@ def main():
                 label="the bench: the whole transmit chain, 40 WPM dots")
         mark_margins(ax, fb, db)
         w, at = worst(fb, db, 900)
-        ax.annotate("tone oscillator's 2nd harmonic\n%+.1f Hz, %.1f dBc" % (at, w),
+        ax.annotate("tone oscillator's 3rd harmonic\n%+.1f Hz, %.1f dBc" % (at, w),
                     (at, w), textcoords="offset points", xytext=(-150, 25), fontsize=8,
                     color="C3", arrowprops=dict(arrowstyle="->", color="C3", lw=0.9))
         finish(ax, "The bench, test-cw-shape: the whole transmit chain, full power\n"

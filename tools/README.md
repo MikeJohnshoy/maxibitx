@@ -35,6 +35,27 @@ each source file's header names the file itself. Run it with
 `make check-comments` (files changed vs `origin/main`) or
 `make check-comments-all` (all of `src/`). Python 3, no extra modules.
 
+## `cw_chain_study/cw_chain_trace.py`
+
+Traces maxibitx's CW stage by stage, from `cw.c`'s envelope through
+`vfo.c`'s tone, the float cast, and `tx_pipeline.c`'s filter, sideband
+zero, rotation and limiter to the samples the codec gets. It is a model in
+Python of the C, line for line, that can switch each stage between how it
+is built and an ideal version, and it prints the strongest line beyond
+each limit of the CSI mask and DL1YCF's at every stage. `--check` compares
+it as built with `./test-cw-shape --csv`'s spectrum. `--plot` draws the
+design, as built and with fixes. `--hardware` takes the design through
+models of what follows the codec: the crystal filter, DAC noise, PA
+compression and bias, and supply sag. It is the bench behind
+[`../docs/dsp_design_notes/tx_cw_keying_spectrum.md`](../docs/dsp_design_notes/tx_cw_keying_spectrum.md)
+§9. Needs numpy and scipy; `--plot` needs matplotlib.
+
+```
+python3 tools/cw_chain_study/cw_chain_trace.py
+python3 tools/cw_chain_study/cw_chain_trace.py --check cw_bench.csv --plot trace.png
+python3 tools/cw_chain_study/cw_chain_trace.py --hardware
+```
+
 ## `cw_mask_figure.py`
 
 Draws the CW maxibitx is designed to send, 40 WPM dots keyed with
