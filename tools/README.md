@@ -273,7 +273,7 @@ The screen, top to bottom:
   0.5×, and a typed value is sent on Return or on leaving the box.
 
 **Tuning digit by digit.** Tap a digit of the frequency to make it the
-tuning step (it turns amber and underlined). Then the mouse wheel over a
+tuning step (it turns blue and underlined). Then the mouse wheel over a
 digit, a drag up or down on it, or the Up and Down keys change it; Left
 and Right move the step. Double-click the frequency to type one in:
 `14058.2` (kHz), `14.0582` (MHz) or `14058200` (Hz).

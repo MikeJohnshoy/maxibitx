@@ -140,6 +140,7 @@ F11 switches between full screen and a window; Escape leaves full screen.
 """
 
 import argparse
+import base64
 import json
 import math
 import os
@@ -151,6 +152,7 @@ import sys
 import threading
 import time
 import webbrowser
+import zlib
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -344,16 +346,23 @@ RIT_MAX_HZ = 9999
 RIT_STEP_MAX_HZ = 1000
 
 # --- colours ---
-GROUND = "#0E1315"
-PANEL = "#172024"
-TILE = "#1F2A30"
-TILE_HI = "#2A373E"
-LINE = "#33434A"
-TEXT = "#E8EEF0"
-MUTED = "#8FA1A9"
-DIM = "#55656C"
+# Navy ground and slate controls, after AJ6CU's uBITX CEC Desktop. ACCENT
+# marks what is on or chosen (a lit lamp, the tuning digit, SEND); AMBER
+# marks what wants noticing (MUTE, OFF, the dial on the spectrum, the
+# S-meter above S9).
+GROUND = "#131722"
+PANEL = "#1D2430"
+TILE = "#303947"
+TILE_HI = "#3A4556"
+LINE = "#424B57"
+TEXT = "#F8F9FA"
+MUTED = "#8998AE"
+DIM = "#5A687F"
+ACCENT = "#3F77B3"
+ACCENT_INK = "#FFFFFF"           # text on ACCENT
 AMBER = "#F4A93B"
-INK = "#1A1206"
+INSET = "#0C0C0C"                # the number boxes' and the RIT value's ground
+ARROW_TAB = "#274170"            # the menus' and number boxes' arrows
 TRACE = "#8FD3F4"
 TX_RED = "#E5484D"
 DECODE_LINES = 3
@@ -686,12 +695,12 @@ def setup_style(root):
     root.option_add("*TCombobox*Listbox.font", (ui, usz(14)))
     root.option_add("*TCombobox*Listbox.background", TILE)
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
-    root.option_add("*TCombobox*Listbox.selectBackground", AMBER)
-    root.option_add("*TCombobox*Listbox.selectForeground", INK)
+    root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
+    root.option_add("*TCombobox*Listbox.selectForeground", ACCENT_INK)
     s.configure(".", background=GROUND, foreground=TEXT, font=(ui, usz(12)),
                 bordercolor=LINE, lightcolor=TILE, darkcolor=TILE,
                 troughcolor=PANEL, fieldbackground=TILE, insertcolor=TEXT,
-                selectbackground=AMBER, selectforeground=INK)
+                selectbackground=ACCENT, selectforeground=ACCENT_INK)
     s.map(".", foreground=[("disabled", DIM)])
     s.configure("TFrame", background=GROUND)
     s.configure("Panel.TFrame", background=PANEL)
@@ -720,40 +729,142 @@ def setup_style(root):
     s.configure("TLabelframe.Label", background=PANEL, foreground=MUTED, font=(ui, usz(10)))
     s.configure("TButton", background=TILE, foreground=TEXT, padding=(6, 10),
                 font=(ui, usz(12), "bold"), borderwidth=1, focusthickness=0)
-    s.map("TButton", background=[("disabled", PANEL), ("pressed", AMBER), ("active", TILE_HI)],
-          foreground=[("disabled", DIM), ("pressed", INK)])
-    s.configure("Accent.TButton", background=AMBER, foreground=INK)
-    s.map("Accent.TButton", background=[("disabled", PANEL), ("active", "#FFC060")])
+    s.map("TButton", foreground=[("disabled", DIM), ("pressed", ACCENT_INK)])
+    s.configure("Accent.TButton", foreground=ACCENT_INK)
     s.configure("Macro.TButton", padding=(1, 10))  # ten across: the label gets the width
     s.configure("Step.TButton", font=(ui, usz(13), "bold"), padding=(2, 10))
     s.configure("Value.TButton", font=(ui, usz(15), "bold"), background=PANEL, padding=(2, 9))
     s.configure("RX.TButton", font=(ui, usz(12), "bold"), foreground=MUTED, padding=(6, 8))
     s.configure("TX.TButton", font=(ui, usz(12), "bold"), background=TX_RED, foreground="#FFFFFF",
                 padding=(6, 8))
-    s.map("TX.TButton", background=[("active", TX_RED)])
     s.configure("Off.TButton", font=(ui, usz(12), "bold"), foreground=AMBER, padding=(6, 8))
     s.configure("Toolbutton", background=TILE, foreground=TEXT, padding=(4, 10),
                 font=(ui, usz(12), "bold"), anchor="center", borderwidth=1)
-    s.map("Toolbutton", background=[("disabled", PANEL), ("selected", AMBER), ("active", TILE_HI)],
-          foreground=[("disabled", DIM), ("selected", INK)])
+    s.map("Toolbutton", foreground=[("disabled", DIM), ("selected", ACCENT_INK)])
     s.configure("TCombobox", padding=(6, 9), arrowsize=18, foreground=TEXT,
                 background=TILE, selectbackground=TILE, selectforeground=TEXT)
-    s.map("TCombobox", fieldbackground=[("readonly", TILE), ("disabled", PANEL)],
-          foreground=[("readonly", TEXT), ("disabled", DIM)],
-          background=[("readonly", TILE), ("disabled", PANEL)])
-    s.configure("TSpinbox", padding=(6, 9), arrowsize=16, foreground=TEXT, background=TILE)
+    s.map("TCombobox", foreground=[("readonly", TEXT), ("disabled", DIM)],
+          background=[("disabled", PANEL), ("active", "#2E5A8C")],
+          arrowcolor=[("disabled", DIM)])
+    s.configure("TSpinbox", padding=(6, 9), arrowsize=16, foreground=TEXT)
     s.configure("TEntry", padding=(6, 10), foreground=TEXT)
     s.map("TEntry", fieldbackground=[("disabled", PANEL)])
     s.configure("Horizontal.TScale", background=TILE_HI, troughcolor=PANEL, borderwidth=1)
-    s.configure("Horizontal.TProgressbar", background=AMBER, troughcolor=PANEL,
-                bordercolor=LINE, lightcolor=AMBER, darkcolor=AMBER)
+    s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL,
+                bordercolor=LINE, lightcolor=ACCENT, darkcolor=ACCENT)
     s.configure("TCheckbutton", background=GROUND)
     s.configure("TRadiobutton", background=GROUND)
     s.configure("TNotebook", background=GROUND, borderwidth=0)
     s.configure("TNotebook.Tab", background=TILE, foreground=TEXT, padding=(14, 8),
                 font=(ui, usz(12), "bold"))
-    s.map("TNotebook.Tab", background=[("selected", AMBER)], foreground=[("selected", INK)])
+    s.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", ACCENT_INK)])
+    rounded_controls(root, s)
     return ui
+
+
+# The rounded controls' images. Tk draws an image only while something
+# holds a reference to it.
+_ROUNDED_IMAGES = []
+ROUND_R = 6            # corner radius, px
+ROUND_PX = 24          # each image's side; ttk stretches its middle
+
+
+def rounded_png(size, r, fill, edge):
+    """A size x size PNG of a rounded square, corner radius r, a 1 px edge
+    of another colour, its corners transparent. Anti-aliased by 4 x 4
+    supersampling: Tk smooths images, not canvas shapes."""
+    ss = 4
+    sub = (np.arange(size * ss) + 0.5) / ss
+    px, py = np.meshgrid(sub, sub)
+    cx = np.clip(px, r, size - r)
+    cy = np.clip(py, r, size - r)
+    d = np.hypot(px - cx, py - cy)
+    inside = d <= r
+    to_edge = np.minimum.reduce([r - d, px, py, size - px, size - py])
+    on_edge = inside & (to_edge < 1.0)
+    block = lambda a: a.reshape(size, ss, size, ss).mean(axis=(1, 3))
+    cover = block(inside.astype(float))
+    t = np.divide(block(on_edge.astype(float)), cover, out=np.zeros_like(cover), where=cover > 0)
+    rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], float)
+    colour = rgb(fill) * (1 - t[..., None]) + rgb(edge) * t[..., None]
+    pixels = np.dstack([colour, 255 * cover]).round().astype(np.uint8)
+    raw = b"".join(b"\x00" + row.tobytes() for row in pixels)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return base64.b64encode(png)
+
+
+def rounded_controls(root, s):
+    """Rounded corners on the buttons, lamps, menus and number boxes. Each
+    state's look is one small image that ttk stretches to the control's
+    size (an image element, 9-slice), so every control is still the ttk
+    widget it was: hover, press, keyboard and disabled all work as before.
+    Images are made once here and cost nothing to draw."""
+    border = ROUND_R + 1
+
+    def image(fill, edge):
+        im = tk.PhotoImage(master=root, data=rounded_png(ROUND_PX, ROUND_R, fill, edge))
+        _ROUNDED_IMAGES.append(im)
+        return im
+
+    def element(name, normal, *states):
+        s.element_create(name, "image", image(*normal),
+                         *[(state, image(*look)) for state, look in states],
+                         border=border, padding=2, sticky="nsew")
+
+    press, press_edge = "#226496", "#3A7CB8"
+    hover_edge = "#5A6678"
+    off_edge = "#2C3440"
+    element("Rounded.Button.border", (TILE, LINE), ("disabled", (PANEL, off_edge)),
+            ("pressed", (press, press_edge)), ("active", (TILE_HI, hover_edge)))
+    element("Rounded.Accent.border", (press, press_edge), ("disabled", (PANEL, off_edge)),
+            ("active", ("#2B74AD", "#4A8CC8")))
+    element("Rounded.Value.border", (INSET, LINE), ("active", ("#161A20", hover_edge)))
+    element("Rounded.TX.border", (TX_RED, "#FF7A7E"))
+    element("Rounded.Tool.border", (TILE, LINE), ("disabled", (PANEL, off_edge)),
+            ("selected", (ACCENT, "#6FA0D8")), ("active", (TILE_HI, hover_edge)))
+    element("Rounded.Field.field", (GROUND, LINE), ("disabled", (PANEL, off_edge)),
+            ("focus", (GROUND, "#5AA9E6")))
+    element("Rounded.Inset.field", (INSET, LINE), ("disabled", (PANEL, off_edge)),
+            ("focus", (INSET, "#5AA9E6")))
+
+    def button(style, element_name):
+        s.layout(style, [(element_name, {"sticky": "nswe", "children": [
+            ("Button.padding", {"sticky": "nswe", "children": [
+                ("Button.label", {"sticky": "nswe"})]})]})])
+    # Every other *.TButton style takes TButton's layout.
+    button("TButton", "Rounded.Button.border")
+    button("Accent.TButton", "Rounded.Accent.border")
+    button("Value.TButton", "Rounded.Value.border")
+    button("TX.TButton", "Rounded.TX.border")
+    s.layout("Toolbutton", [("Rounded.Tool.border", {"sticky": "nswe", "children": [
+        ("Toolbutton.padding", {"sticky": "nswe", "children": [
+            ("Toolbutton.label", {"sticky": "nswe"})]})]})])
+    # A menu: the field rounded, its arrow a tab inside the right edge.
+    s.layout("TCombobox", [("Rounded.Field.field", {"sticky": "nswe", "children": [
+        ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+        ("Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [
+            ("Combobox.textarea", {"sticky": "nswe"})]})]})])
+    tab = dict(background=ARROW_TAB, lightcolor=ARROW_TAB, darkcolor=ARROW_TAB,
+               bordercolor=ARROW_TAB, arrowcolor=TEXT)
+    s.configure("TCombobox", **tab)
+    # A number box: a dark inset, its arrows on the same tab colour.
+    s.layout("TSpinbox", [("Rounded.Inset.field", {"side": "top", "sticky": "we", "children": [
+        ("null", {"side": "right", "sticky": "", "children": [
+            ("Spinbox.uparrow", {"side": "top", "sticky": "e"}),
+            ("Spinbox.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        ("Spinbox.padding", {"sticky": "nswe", "children": [
+            ("Spinbox.textarea", {"sticky": "nswe"})]})]})])
+    s.configure("TSpinbox", **tab)
+    s.map("TSpinbox", background=[("disabled", PANEL), ("active", "#2E5A8C")],
+          arrowcolor=[("disabled", DIM)])
+    s.layout("TEntry", [("Rounded.Inset.field", {"sticky": "nswe", "children": [
+        ("Entry.padding", {"sticky": "nswe", "children": [
+            ("Entry.textarea", {"sticky": "nswe"})]})]})])
 
 
 class FreqDisplay(tk.Canvas):
@@ -851,10 +962,10 @@ class FreqDisplay(tk.Canvas):
                                  font=self.font, anchor="s")
                 x += self.sep_w
             sel = place == self.step
-            self.create_text(x + self.digit_w / 2, 38, text=ch, fill=AMBER if sel else TEXT,
+            self.create_text(x + self.digit_w / 2, 38, text=ch, fill=ACCENT if sel else TEXT,
                              font=self.font, anchor="s")
             if sel:
-                self.create_rectangle(x + 2, 40, x + self.digit_w - 2, 43, fill=AMBER, outline="")
+                self.create_rectangle(x + 2, 40, x + self.digit_w - 2, 43, fill=ACCENT, outline="")
             self.slots.append((x, x + self.digit_w, place))
             x += self.digit_w
         self.configure(width=x + 4)
@@ -934,7 +1045,7 @@ class GearButton(tk.Canvas):
         self.hole = self.create_oval(c - 4.5, c - 4.5, c + 4.5, c + 4.5, fill=TILE, outline="")
         self.bind("<Enter>", lambda e: self.paint(TILE_HI, TEXT))
         self.bind("<Leave>", lambda e: self.paint(TILE, MUTED))
-        self.bind("<ButtonPress-1>", lambda e: self.paint(AMBER, INK))
+        self.bind("<ButtonPress-1>", lambda e: self.paint(ACCENT, ACCENT_INK))
         self.bind("<ButtonRelease-1>", self.on_release)
 
     def paint(self, ground, ink):

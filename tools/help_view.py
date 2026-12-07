@@ -21,8 +21,8 @@ import tkinter as tk
 from tkinter import ttk
 
 # The panel's colours (rigctl_panel.py).
-GROUND, PANEL, TILE, TILE_HI = "#0E1315", "#172024", "#1F2A30", "#2A373E"
-TEXT, MUTED, DIM, AMBER, TRACE = "#E8EEF0", "#8FA1A9", "#55656C", "#F4A93B", "#8FD3F4"
+GROUND, PANEL, TILE, TILE_HI = "#131722", "#1D2430", "#303947", "#3A4556"
+TEXT, MUTED, DIM, AMBER, TRACE = "#F8F9FA", "#8998AE", "#5A687F", "#F4A93B", "#8FD3F4"
 
 MONO = "DejaVu Sans Mono"
 SCROLL_WIDTH = 26          # px: the manual means a lot of scrolling, by finger
