@@ -617,7 +617,7 @@ it.
 ### Tuning
 
 - **Pick a digit, then turn it.** Tap a digit of the frequency to make
-  it the tuning step; it turns amber and underlined. Then the mouse
+  it the tuning step; it turns blue and underlined. Then the mouse
   wheel over a digit, a drag up or down on it, or the Up and Down keys
   change the frequency by that step. Left and Right move the step.
 - **Type a frequency.** Double-click the frequency and type one in:
