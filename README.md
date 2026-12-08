@@ -40,7 +40,7 @@ the job it does.
 ## Features & Capabilities
 
 ### Hardware & Architecture
-- **Multi-board support:** Runs natively on **sBitx** (DE, v2, v3) and **zBitx** hardware from a single codebase, configured via `data/hw_settings.ini`.
+- **Multi-board support:** Runs natively on **sBitx** (DE, v2, v3) hardware from a single codebase, configured via `data/hw_settings.ini`.  Designed for **zBitx** as well but I not longer test on zbitx hardware.
 - **Modular headless architecture:** Separates real-time DSP and hardware control from the UI so display or control changes stay cleanly isolated.
 - **Native Linux kernel I/O:** Uses Linux kernel GPIO character devices and native I2C drivers for clean, deterministic hardware control.
 
