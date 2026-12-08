@@ -1,14 +1,15 @@
-# maxibitx
+# maxibitx by KB2ML
 
 A headless, all-mode (CW, USB, LSB, DIGITAL) radio daemon for the
 Raspberry Pi inside an [sBitx](https://github.com/afarhan/sbitx). It
 brings up the radio hardware, runs the receive and transmit signal
 chains, and serves external software. There's no user interface in
 the process: SDR apps, WSJT-X and FLRig provide the display and
-controls, over the network or USB.
+controls, over the built-in network or USB interfaces.
 
 A small separate control panel, `tools/rigctl_panel.py`, runs on the
-Pi's own screen or on another machine on the network.
+Pi's own screen or on another machine on the network to demonstrate
+maxibitx functions.
 
 ## Where it came from
 
@@ -31,6 +32,9 @@ and no UI runs in the process. Anything an external display or controller needs
 goes through a narrow, documented interface
 ([`docs/06_api.md`](docs/06_api.md)).
 
+All the collected code has been reviewed and scrubbed.  Comments have been checked against the code, unsused code removed.
+The RX and TX process pipelines have been revised a bit (they still have to work with the hardware architecture) seeking signal
+quality or performance improvements.
 The whole daemon is about 14,000 lines of C in 36 files; a big part of
 that is in a collection of external interfaces, which provide a variety
 of ways to connect applications to maxibitx.
