@@ -647,6 +647,14 @@ Any retune clears RIT and XIT.
   trace and the waterfall's brightest colour are: 20 to 80 dB, 50 to
   start with. Lower it to make weak signals stand out; raise it to tell
   strong signals apart.
+- **Contrast** (Settings, on by default) colours the waterfall by how
+  far each frequency stands above its own noise, so the background is
+  even across the span, even where the radio's crystal filter makes the
+  noise slope, and the first 15 dB above the noise get most of the
+  colours. Weak signals, a few dB up, show where they would otherwise
+  vanish into one blue. It takes a second or two to settle after a
+  change of span or RIT, or a new band. Off, the waterfall uses the
+  same scale as the trace.
 - **The peak line**, dimmer behind the trace, holds each frequency's
   highest level for a moment, so a CW station keeps its outline between
   its dits. It can be turned off in Settings.
@@ -1281,7 +1289,7 @@ the reason appears beside the buttons.
   1900 Hz), and the **Transmit** switch, which keys the radio as a
   computer's PTT does. Into a dummy load, or at low power. The tone
   stops and PTT drops after 30 s.
-- **Spectrum:** Peak line, Auto floor, and Range.
+- **Spectrum:** Peak line, Auto floor, Contrast, and Range.
 
 ![Settings, Macros tab](images/settings_macros.png)
 
