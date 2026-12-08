@@ -33,7 +33,7 @@ goes through a narrow, documented interface
 ([`docs/06_api.md`](docs/06_api.md)).
 
 All the collected code has been reviewed and scrubbed.  Comments have been checked against the code and unused code removed.
-The RX and TX process pipelines have been analyzed snd revised a bit (they still have to work with the hardware architecture) seeking signal
+The RX and TX process pipelines have been analyzed and revised a bit (they still have to work with the hardware architecture) seeking signal
 quality or performance improvements.
 The whole daemon is about 14,000 lines of C in 36 files; a big part of
 that is in a collection of external interfaces, which provide a variety
