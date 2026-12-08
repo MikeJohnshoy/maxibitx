@@ -60,6 +60,13 @@ every band. Lower makes weak signals tall and bright; higher keeps strong
 ones apart. The floor is just under the band noise with auto floor, or
 fixed at -100 dB without it.
 
+Contrast (Settings, on to start with) colours the waterfall by how far
+each frequency stands above its own noise, measured over the last few
+seconds, so the crystal filter's slope and ripple leave the background
+even; and the first 15 dB above the noise take 60% of the colours, so a
+signal a few dB up shows. Range still sets the brightest colour. Off,
+the waterfall uses the trace's scale. The trace is the same either way.
+
 RIT and XIT: the two buttons pick which offset the steps and the value
 set (tap the value to clear it), and the group's title says where it
 puts the receiver or the transmitter. The display stays centred on the
@@ -331,6 +338,25 @@ CLICK_STEP_HZ = {"CW": 10, "CWR": 10, "USB": 100, "LSB": 100}
 # SPOT after a click waits for 1.5 s of audio at the new frequency
 # (cw_spot.h's CW_SPOT_SAMPLES), plus time for the F command to arrive.
 CLICK_SPOT_DELAY_MS = 2000
+# Waterfall contrast (Settings, on to start with): each frequency's colour
+# is set by how far it stands above that frequency's own noise, so the
+# crystal filter's slope and ripple don't tint the background, and the
+# first 15 dB above the noise take 60% of the colours, where today's
+# straight scale gives them 30%. A weak signal a few dB up shows.
+# The noise at each pixel: its 20th percentile over the last
+# WATERFALL_NOISE_ROWS rows, then the median across
+# +-WATERFALL_NOISE_SPREAD_HZ, so neither a signal that comes and goes nor
+# one that never stops counts as noise. Worked out again every
+# WATERFALL_NOISE_EVERY rows (about once a second).
+WATERFALL_NOISE_ROWS = 60      # about 4 s at 15 rows a second
+WATERFALL_NOISE_EVERY = 15
+WATERFALL_NOISE_PERCENTILE = 20
+WATERFALL_NOISE_SPREAD_HZ = 500
+# dB above the noise -> position in WATERFALL_STOPS, at the default range.
+# The points above 15 dB stretch or shrink with Range, so its top is still
+# the brightest colour.
+CONTRAST_DB = (-8.0, 0.0, 3.0, 6.0, 10.0, 15.0, 22.0, 32.0, 44.0)
+CONTRAST_FRAC = (0.00, 0.18, 0.30, 0.40, 0.50, 0.60, 0.70, 0.82, 1.00)
 WATERFALL_STOPS = ((0.00, (8, 19, 28)), (0.30, (0, 0, 150)), (0.50, (0, 170, 230)),
                    (0.70, (240, 230, 0)), (0.85, (250, 60, 0)), (1.00, (255, 255, 255)))
 
@@ -384,6 +410,23 @@ def s_unit_label(db):
         s = round(9 + db / STRENGTH_DB_PER_S_UNIT)
         return f"S{max(0, min(9, s))}"
     return f"S9+{db}"
+
+
+def contrast_frac(above_db, range_db):
+    """dB above the noise -> position in WATERFALL_STOPS (0 to 1), along
+    CONTRAST_DB/CONTRAST_FRAC. The top lands where the straight scale's
+    does, range_db above a floor 6 dB under the noise; the points above
+    15 dB stretch to reach it, or at a range below 21 dB all of them
+    shrink."""
+    top = range_db - AUTO_FLOOR_BELOW_NOISE_DB
+    pts = np.array(CONTRAST_DB)
+    knee = 15.0
+    if top >= knee + 6.0:
+        upper = pts > knee
+        pts[upper] = knee + (pts[upper] - knee) * (top - knee) / (CONTRAST_DB[-1] - knee)
+    else:
+        pts = pts * top / CONTRAST_DB[-1]
+    return np.interp(above_db, pts, CONTRAST_FRAC)
 
 
 def waterfall_palette():
@@ -1137,9 +1180,11 @@ class SettingsDialog(tk.Toplevel):
                         command=p.save_settings).grid(row=0, column=0, sticky="w")
         ttk.Checkbutton(disp, text="Auto floor", variable=p.auto_floor_var, style="Toolbutton",
                         command=p.save_settings).grid(row=0, column=1, sticky="w", padx=(4, 0))
+        ttk.Checkbutton(disp, text="Contrast", variable=p.contrast_var, style="Toolbutton",
+                        command=p.save_settings).grid(row=0, column=2, sticky="w", padx=(4, 0))
         # The range on the same line: the dialog fills an 800x480 screen
         # with no room for another row.
-        ttk.Label(disp, text="Range", style="PanelMuted.TLabel").grid(row=0, column=2,
+        ttk.Label(disp, text="Range", style="PanelMuted.TLabel").grid(row=0, column=3,
                                                                    padx=(16, 0))
 
         def range_moved(v):
@@ -1149,11 +1194,11 @@ class SettingsDialog(tk.Toplevel):
 
         range_scale = ttk.Scale(disp, from_=RANGE_MIN_DB, to=RANGE_MAX_DB,
                                 variable=p.range_var, length=150, command=range_moved)
-        range_scale.grid(row=0, column=3, padx=8)
+        range_scale.grid(row=0, column=4, padx=8)
         range_scale.bind("<ButtonRelease-1>", lambda e: p.save_settings())
         range_label = ttk.Label(disp, text=f"{p.range_var.get()} dB above floor",
                                 style="PanelMuted.TLabel", width=16)
-        range_label.grid(row=0, column=4, sticky="w")
+        range_label.grid(row=0, column=5, sticky="w")
 
         f.columnconfigure(0, weight=1)
         f.columnconfigure(1, weight=1)
@@ -1476,6 +1521,10 @@ class Panel(tk.Tk):
         self.band_memory = dict(cfg.get("band_memory", {}))
         self.peak_var = tk.BooleanVar(value=cfg.get("peak_line", True))
         self.auto_floor_var = tk.BooleanVar(value=cfg.get("auto_floor", True))
+        self.contrast_var = tk.BooleanVar(value=cfg.get("waterfall_contrast", True))
+        self.wf_noise_rows = None  # recent waterfall rows, dB per pixel, for the contrast
+        self.wf_noise = None       # each pixel's noise, from them
+        self.wf_noise_key = None   # (pixels, bins, RIT) they were taken at
         self.click_spot_var = tk.BooleanVar(value=cfg.get("click_spot", False))
         self.click_spot_job = None   # the after() that runs SPOT after a click
         rng = cfg.get("range_db", RANGE_DEFAULT_DB)
@@ -2068,6 +2117,7 @@ class Panel(tk.Tk):
             "band_memory": self.band_memory,
             "peak_line": self.peak_var.get(),
             "auto_floor": self.auto_floor_var.get(),
+            "waterfall_contrast": self.contrast_var.get(),
             "click_spot": self.click_spot_var.get(),
             "range_db": self.range_var.get(),
         })
@@ -2644,16 +2694,52 @@ class Panel(tk.Tk):
         header = b"P6 %d %d 255\n" % (rows.shape[1], rows.shape[0])
         self.waterfall_image.configure(data=header + rows.tobytes(), format="PPM")
 
-    def add_waterfall_row(self, frac):
-        """frac: the displayed bins, 0 (the floor) to 1 (the waterfall's top).
-        Each pixel shows the strongest bin under it, so a narrow CW signal
-        isn't averaged away at the wide span."""
+    def add_waterfall_row(self, db, to_frac, range_db, span_hz):
+        """db: the displayed bins. Each pixel shows the strongest bin under
+        it, so a narrow CW signal isn't averaged away at the wide span. Its
+        colour is to_frac's (the trace's floor-to-range scale), or with
+        Contrast, its height above that pixel's own noise through
+        contrast_frac()."""
         w = self.waterfall_rows.shape[1]
-        edges = (np.arange(w) * len(frac)) // w
-        row = np.maximum.reduceat(frac, edges)
+        edges = (np.arange(w) * len(db)) // w
+        px = np.maximum.reduceat(db, edges)
+        if self.contrast_var.get():
+            row = contrast_frac(px - self.waterfall_noise(px, len(db), span_hz), range_db)
+        else:
+            self.wf_noise_rows = None
+            row = to_frac(px)
         self.waterfall_rows[1:] = self.waterfall_rows[:-1]
         self.waterfall_rows[0] = self.waterfall_palette[(row * 255.0).astype(np.intp)]
         self.show_waterfall()
+
+    def waterfall_noise(self, px, bins, span_hz):
+        """Each pixel's noise level, dB, for the contrast (see
+        WATERFALL_NOISE_ROWS). Starts again on a new span or width, or a RIT
+        change (the crystal filter's shape moves across the display with
+        the receiver), or when the band's level jumps (a new band). Until
+        it has a second's rows, the 20th percentile of this one row."""
+        key = (len(px), bins, self.rit_hz)
+        rows = self.wf_noise_rows
+        if (rows is None or key != self.wf_noise_key
+                or (self.wf_noise is not None
+                    and abs(np.median(px) - np.median(self.wf_noise)) > AUTO_FLOOR_SNAP_DB)):
+            self.wf_noise_rows = rows = np.full((WATERFALL_NOISE_ROWS, len(px)), np.nan, np.float32)
+            self.wf_noise_key = key
+            self.wf_noise = None
+            self.wf_noise_count = 0
+        rows[self.wf_noise_count % WATERFALL_NOISE_ROWS] = px
+        self.wf_noise_count += 1
+        if self.wf_noise_count >= WATERFALL_NOISE_EVERY and \
+                (self.wf_noise is None or self.wf_noise_count % WATERFALL_NOISE_EVERY == 0):
+            have = rows[:min(self.wf_noise_count, WATERFALL_NOISE_ROWS)]
+            level = np.percentile(have, WATERFALL_NOISE_PERCENTILE, axis=0)
+            half = max(1, int(round(WATERFALL_NOISE_SPREAD_HZ * len(px) / (2.0 * span_hz))))
+            padded = np.pad(level, half, mode="edge")
+            windows = np.lib.stride_tricks.sliding_window_view(padded, 2 * half + 1)
+            self.wf_noise = np.median(windows, axis=1)
+        if self.wf_noise is None:
+            return float(np.percentile(px, WATERFALL_NOISE_PERCENTILE))
+        return self.wf_noise
 
     def draw_scale(self, w, span_hz):
         """The frequency scale between the trace and the waterfall: a tick
@@ -2848,8 +2934,8 @@ class Panel(tk.Tk):
                 coords[1::2] = TRACE_H - 2 - to_frac(levels) * (TRACE_H - 6)
                 c.create_line(*coords.tolist(), fill=color, width=width, tags="trace")
 
-            self.add_waterfall_row(to_frac(db))
             span = half_bins * bin_hz
+            self.add_waterfall_row(db, to_frac, range_db, span)
             self.draw_passband(w, span, behind=True)
             if self.peak_var.get():
                 trace(self.update_peak(db), PEAK_COLOR, 1)
