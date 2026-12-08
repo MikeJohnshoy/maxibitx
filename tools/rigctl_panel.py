@@ -355,8 +355,12 @@ WATERFALL_NOISE_SPREAD_HZ = 500
 # dB above the noise -> position in WATERFALL_STOPS, at the default range.
 # The points above 15 dB stretch or shrink with Range, so its top is still
 # the brightest colour.
-CONTRAST_DB = (-8.0, 0.0, 3.0, 6.0, 10.0, 15.0, 22.0, 32.0, 44.0)
-CONTRAST_FRAC = (0.00, 0.18, 0.30, 0.40, 0.50, 0.60, 0.70, 0.82, 1.00)
+# for MORE noise in the waterfall use these two lines
+#CONTRAST_DB = (-8.0, 0.0, 3.0, 6.0, 10.0, 15.0, 22.0, 32.0, 44.0)
+#CONTRAST_FRAC = (0.00, 0.18, 0.30, 0.40, 0.50, 0.60, 0.70, 0.82, 1.00)
+# for LESS noise in the waterfall use these two lines
+CONTRAST_DB = (-8.0, 0.0, 4.0, 8.0, 12.0, 18.0, 26.0, 36.0, 44.0)
+CONTRAST_FRAC = (0.00, 0.14, 0.26, 0.37, 0.47, 0.58, 0.70, 0.84, 1.00)
 WATERFALL_STOPS = ((0.00, (8, 19, 28)), (0.30, (0, 0, 150)), (0.50, (0, 170, 230)),
                    (0.70, (240, 230, 0)), (0.85, (250, 60, 0)), (1.00, (255, 255, 255)))
 
