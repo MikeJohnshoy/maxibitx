@@ -253,7 +253,14 @@ The screen, top to bottom:
   height and its colour always agree, on every band: the waterfall runs
   from dark blue at the floor through cyan and yellow to white at the
   top. A lower range makes weak signals tall and bright; a higher one
-  keeps strong signals apart.
+  keeps strong signals apart. **Contrast** (Settings, on to start with)
+  colours the waterfall instead by each frequency's height above its own
+  noise - the 20th percentile of its last 60 rows (about 4 s), then the
+  median across ±500 Hz, so signals don't count as noise - which leaves
+  the background even where the crystal filter slopes; and the first
+  15 dB above the noise take 60% of the colours, against 30% on the
+  straight scale, so weak signals show. Range still sets the brightest
+  colour; the trace doesn't change.
 - **Decoded CW:** in CW and CWR the waterfall is shorter, and three
   lines under it show what maxibitx's CW decoder reads (`\get_cw_text`,
   polled four times a second), wrapped between words; the status line
@@ -298,7 +305,7 @@ does. A maxibitx without knob support simply doesn't answer `n` or
 `u MUTE`, and the panel carries on without them.
 
 **Settings** open from the gear at the top right (or the RX/TX button):
-the connection, the peak line, auto floor and the range, paddle reversal, SPOT after a
+the connection, the peak line, auto floor, contrast and the range, paddle reversal, SPOT after a
 click, the TX test tones with their Transmit switch, the ten
 macros (a button label and the text sent), and the macro fields. A field
 is a name and a value: MYCALL and PARK to start with, and up to eight of
